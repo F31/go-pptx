@@ -90,7 +90,7 @@ _ = rep // BindReport{...}
 
 | Category | Capabilities |
 |---|---|
-| **Create** | `New()` minimal template; `AddSlide` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddAudio` / `AddVideo`; `MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
+| **Create** | `New()` minimal template; `AddSlide` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddTable` / `AddAudio` / `AddVideo`; `MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
 | **Text Editing** | Paragraph / Run object model; cross-run literal replacement (3 format strategies, grapheme cluster protection, br/field/link boundary safe); font/color/size patch and reset; text box properties and slidenum/datetime fields |
 | **Images & Media** | PNG/JPEG embedding with 4 fit modes (stretch/Contain/Cover/original); content-hash dedup; MP3/WAV/MP4/WebM pure-Go probing (duration, signature, container brand); audio playback tree and timing plan |
 | **Charts & Tables** | Bar/Line/Pie charts with embedded workbook generation; trendlines/error bars/data labels/axis extensions; rich text tables, cell merging, table style parsing and priority matrix |

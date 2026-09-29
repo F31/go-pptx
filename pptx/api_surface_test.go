@@ -31,7 +31,7 @@ import (
 
 // v1.0 冻结的计数不变量（grep 无法可靠复现，一律以 AST 口径为准）。
 const (
-	wantExportedTypes = 166 // 根包导出 type 总数（含 5 个 type alias）
+	wantExportedTypes = 167 // 根包导出 type 总数（含 5 个 type alias）
 	// ↑ 163 → 166（v2.0.x，2026-09-17）：导出签名此前直接引用 internal/opc 的
 	//   Budget / Durability / PartName，Go 的 internal 规则让外部模块无法引用它们
 	//   ——WithBudget/WithNewBudget/WithSaveDurability/PartBytes 以及
@@ -47,10 +47,12 @@ const (
 	//   不在任何维度内，见 loadAPISurface 的注释说明。
 	wantStableSymbols        = 65  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + 2 个 Durability 取值）
 	wantExperimentalSections = 0   // 带 "// Experimental:" 段的顶层声明数（D-5 全部升 Stable，ADR-023）
-	wantStableMethods        = 134 // Stable type 上的导出方法数（131 + PartName 的 String/Valid/EntryName）
+	wantStableMethods        = 135 // Stable type 上的导出方法数（131 + PartName 的 String/Valid/EntryName + Slide.AddTable）
 	// ↑ 131 → 134：PartName 别名升 Stable 后，其在 internal/opc 上声明的三个导出
 	//   方法（String/Valid/EntryName）经 addAliasMethods 计入 Stable 方法面——它们
 	//   正是外部读取 Part 字段后需要的辅助能力，纳入冻结属预期。
+	// ↑ 134 → 135（v2.0.3，2026-09-29）：Slide.AddTable 是表格创建侧的公开入口，
+	//   与读侧 TableShape 对称；按 ADR-015 流程评审后加入冻结清单（只增不改）。
 	wantSentinels = 17 // 导出 Err* 哨兵数（不变）
 )
 
@@ -83,7 +85,7 @@ var goldenExportedTypes = []string{
 	"Severity", "Shape", "Shape3DInfo", "ShapeID", "ShapeKind",
 	"Slide", "SlideID", "Spacing", "SplitAxis", "SplitDir",
 	"StyleMatrixRef", "StylePart", "StyleSource", "StyleMatrixRefsProvider", "StyleStep", "StyleToggle",
-	"TabStop", "TableShape", "TableStyleFlags", "TextBoxSpec", "TextFrame",
+	"TabStop", "TableShape", "TableSpec", "TableStyleFlags", "TextBoxSpec", "TextFrame",
 	"TextRun", "TextShape", "ThemeFontSlot", "TimingPlan", "TimingSyncOptions",
 	"TimingSyncReport", "TrackContribution", "TransitionDir", "TransitionSpec", "TransitionSpeed",
 	"TransitionType", "UnknownDurationPolicy", "ValidateOption", "ValidationReport", "VideoProfile",
@@ -145,7 +147,7 @@ var goldenStableMethods = []string{
 	"Presentation.Validate", "Presentation.Write", "Rect.Bottom",
 	"Rect.Contains", "Rect.Right", "ReplaceMode.String", "Severity.String", "ShapeKind.String", "Slide.AddAudio",
 	"Slide.AddAutoShape", "Slide.AddChart", "Slide.AddPicture",
-	"Slide.AddTextBox", "Slide.AddVideo", "Slide.AdvanceAfter",
+	"Slide.AddTable", "Slide.AddTextBox", "Slide.AddVideo", "Slide.AdvanceAfter",
 	"Slide.Clone", "Slide.EnsureSpeakerNotes", "Slide.HasTiming",
 	"Slide.Hidden", "Slide.ID",
 	"Slide.MoveShape", "Slide.Name", "Slide.NotesPart",

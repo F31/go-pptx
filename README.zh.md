@@ -90,7 +90,7 @@ _ = rep // BindReport{...}
 
 | 类别 | 能力 |
 |---|---|
-| **创建** | `New()` 生成最小合法模板；`AddSlide` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddAudio` / `AddVideo`；`MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
+| **创建** | `New()` 生成最小合法模板；`AddSlide` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddTable` / `AddAudio` / `AddVideo`；`MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
 | **文本编辑** | 段落 / Run 对象模型；跨 Run 字面替换（3 种格式策略，字素簇保护，br/字段/链接边界安全）；字体/颜色/字号 patch 与 Reset；文本框属性与 slidenum/datetime 字段 |
 | **图片/媒体** | PNG/JPEG 嵌入与 4 种 Fit 模式（拉伸/Contain/Cover/原尺寸）；媒体内容哈希去重；MP3/WAV/MP4/WebM 纯 Go 探测（时长、签名、容器品牌）；音频播放树与计时计划 |
 | **图表/表格** | 柱/折/饼三类图表 + 内嵌工作簿生成；趋势线/误差线/数据标签/轴扩展；富文本表格、单元格合并、表格样式解析与优先级矩阵 |

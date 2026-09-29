@@ -7,6 +7,18 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 (`// Stable:` / `// Experimental:` godoc tags). The per-type assignment is maintained in
 `docs/v1.0-freeze-list.md`.
 
+## [2.0.3] - 2026-09-29
+
+表格创建侧（TABLE-03）：新增 `Slide.AddTable` 与 `TableSpec`，与读侧 `TableShape` 对称。
+表格图形数据（`a:tbl`）内嵌于 slide XML，走单 Part 补丁，不创建外部 Part / 关系。
+纯**追加式**变更，公共 API 无移除、无改名（API 冻结清单按 ADR-015 流程同步 166→167 types / 134→135 Stable methods）。
+
+### Added
+
+- **`pptx.TableSpec`**（Stable）：描述新建表格——X/Y/Width/Height、Name、Rows（行主序单元格文本，`'\n'` 拆分段落）、ColWidths / RowHeights（缺省均分）、FirstRow / BandRow 开关（写 `a:tblPr`）。
+- **`Slide.AddTable(ctx, spec) (*TableShape, error)`**（Stable）：页面追加表格（z-order 最上层），返回可继续编辑单元格/样式的句柄。非法规格（零尺寸、无行列、参差行、宽高数不匹配）返回 `ErrInvalidArgument`。
+- 回归测试：`pptx/table_create_test.go`（创建→读回→写盘重开往返、多行单元格、校验错误、z-order）、`internal/project/reader_structured_test.go`（ppts 侧读回 `TableCells`）。
+
 ## [2.0.2] - 2026-09-18
 
 句柄身份体系（STALE-GUARD）加固：修复"复用外部 ID 做身份"方案的经典 **ABA 陷阱**，并补齐不可信输入下 `cNvPr@id` 唯一性的**诊断**。两项均为**追加式行为修正**，公共签名无移除、无改名（`ShapeID` 仍为底层 `uint32` 的稳定身份）。
