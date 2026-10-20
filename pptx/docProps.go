@@ -865,11 +865,10 @@ func variantOf(v CustomPropertyValue) (local, text string, err error) {
 
 // ---------- 包根关系与时间辅助 ----------
 
-// flushAutoModified 在 Save/Write 前调用：coreAutoModified 置位且
-// core.xml 存在时把 dcterms:modified 刷新为当前 UTC 时间并提交
-// （无变化时 no-op，不递增 revision）。core.xml 缺失时静默跳过
-// （Modified 刷新不创建 Part）。
-func (p *Presentation) flushAutoModified() error {
+// flushAutoModifiedAt 在 coreAutoModified 置位且 core.xml 存在时把
+// dcterms:modified 刷新为给定时间并提交（无变化时 no-op，不递增 revision）。
+// 确定性保存传入 FixedTime；core.xml 缺失时静默跳过（刷新不创建 Part）。
+func (p *Presentation) flushAutoModifiedAt(at time.Time) error {
 	if !p.coreAutoModified {
 		return nil
 	}
@@ -880,7 +879,7 @@ func (p *Presentation) flushAutoModified() error {
 	if !ok {
 		return nil
 	}
-	now := formatW3CDTF(time.Now())
+	now := formatW3CDTF(at)
 	base, err := p.partBytes(corePart)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {

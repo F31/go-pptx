@@ -7,6 +7,39 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 (`// Stable:` / `// Experimental:` godoc tags). The per-type assignment is maintained in
 `docs/v1.0-freeze-list.md`.
 
+## [2.1.0] - 2026-10-21
+
+确定性保存（DETER-01a/01c）、Pt 坐标输入（UNIT-01 首批）与表格结构化写入
+（TABLE-02/02a）：新增显式 `WithDeterministicSave`、`PtRect` + 三个 Pt 重载、
+`TableSpec.Cells` 与共享边归属辅助。默认行为不变，纯追加式 API。
+
+### Added
+
+- **`pptx.DeterministicSpec`**（Stable）与 **`WithDeterministicSave`**：`FixedTime` 固定所有输出条目时间；
+  范围校验 1980-01-01..2107-12-31。`SaveReport.Deterministic` 标明本次保存是否启用。
+- **`pptx.PtRect`**（Stable）：pt 矩形输入；`RoundToEven`、先边界后尺寸、半开区间、NaN/Inf/
+  反向/溢出显式报错。既有 `EMUFromPoints/Inches` 保持 legacy `math.Round` 不变。
+- **`Slide.AddTextBoxPt` / `AddAutoShapePt` / `AddPicturePt`**（Stable）：pt 输入薄重载，转换后
+  转调既有 EMU 路径；`FitOriginalSize` 只取左上角。
+- **`TableSpec.Cells` + `CellSpec` / `CellBordersSpec` / `BorderSpec` / `CellFillSpec` / `CellMargins`**
+  （Stable）：表格结构化创建——四向边框（solid/dash）、纯色填充、创建期合并、边距与锚点。
+  `Rows` 简写路径保持不变；两者互斥。
+- **`AssignGridBorders` + `GridEdge` / `GridBorders`**（Stable）：按边界索引把每条几何边分配给
+  唯一单元格，重复/越界返回 `ErrValidationFailed`；`GridBorders.ApplyToCells` 处理合并区外边界，
+  内部边不写。
+- 回归测试：`pptx/save_deterministic_test.go`（重复保存、Save/Write 一致、非法时间、生成重放）、
+  `internal/opc/saveplan_deterministic_test.go`（raw header 规范化、时间类 Extra 剔除、诊断排序）、
+  `pptx/units_pt_test.go`（tie-case、错误分支、三个重载与 EMU 路径等价）、
+  `pptx/table_create_style_test.go`（边框/填充/合并/稀疏单元格/校验）、
+  `pptx/table_borders_test.go`（归属矩阵、恰好一次、错误分支、合并应用与 AddTable 集成）。
+
+### Changed
+
+- `SavePlan.Write` 新增 `WriteOption`；`SaveToFile` 透传确定性配置。默认行为不变。
+- 媒体去重、版式来源等早退 map 遍历改为按 PartName 排序（DETER-01c）；`SavePlan.Diagnostics`
+  按 `(Part, Code, Message)` 稳定排序。
+- `docs/api-reference.md` 随新增公开 API 重新生成。
+
 ## [2.0.3] - 2026-09-29
 
 表格创建侧（TABLE-03）：新增 `Slide.AddTable` 与 `TableSpec`，与读侧 `TableShape` 对称。

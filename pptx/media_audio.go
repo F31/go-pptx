@@ -462,7 +462,8 @@ func (p *Presentation) planAudioMedia(data []byte, sum [32]byte, ext, ct string)
 			return name, nil, nil
 		}
 	}
-	for name, ap0 := range p.addedParts {
+	for _, name := range p.sortedAddedPartNames() {
+		ap0 := p.addedParts[name]
 		s := string(name)
 		if !strings.HasPrefix(s, "/ppt/media/") {
 			continue

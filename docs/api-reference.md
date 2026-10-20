@@ -8,9 +8,9 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 166 |
-| Top-level functions | 37 |
-| Exported methods | 143 |
+| Exported types | 179 |
+| Top-level functions | 39 |
+| Exported methods | 150 |
 | Constants | 151 |
 | Package vars & error sentinels | 18 |
 
@@ -78,6 +78,12 @@ Kind: struct
 
 Kind: struct
 
+### `AutoShapeSpecPt`
+
+Kind: struct
+
+**Stability:** Stable
+
 ### `Bevel3D`
 
 Kind: `type`
@@ -105,6 +111,12 @@ Kind: `type`
 Kind: `type`
 
 > Text-body properties (margins, vertical orientation, wrap).
+
+### `BorderSpec`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `Budget`
 
@@ -186,17 +198,41 @@ Kind: `type`
 
 > All four borders of a table cell.
 
+### `CellBordersSpec`
+
+Kind: struct
+
+**Stability:** Stable
+
 ### `CellFill`
 
 Kind: `type`
 
 > Fill of a table cell.
 
+### `CellFillSpec`
+
+Kind: struct
+
+**Stability:** Stable
+
+### `CellMargins`
+
+Kind: struct
+
+**Stability:** Stable
+
 ### `CellRange`
 
 Kind: struct
 
 > A rectangular region of table cells.
+
+### `CellSpec`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `CellText`
 
@@ -328,6 +364,12 @@ Kind: struct
 **Methods:**
 
 - `func (DefaultWorkbookBuilder) Build(book ChartDataBook) ([]byte, error)`
+
+### `DeterministicSpec`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `Diagnostic`
 
@@ -478,6 +520,23 @@ Kind: `type`
 Kind: `type`
 
 > A color stop in a gradient fill.
+
+### `GridBorders`
+
+Kind: struct
+
+**Stability:** Stable
+
+**Methods:**
+
+- `func (GridBorders) ApplyToCells(cells []CellSpec) []CellSpec`
+- `func (GridBorders) At(row, col int) CellBordersSpec`
+
+### `GridEdge`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `GroupShape`
 
@@ -692,6 +751,12 @@ Kind: struct
 
 Kind: struct
 
+### `PictureSpecPt`
+
+Kind: struct
+
+**Stability:** Stable
+
 ### `Placeholder`
 
 Kind: struct
@@ -754,6 +819,16 @@ Kind: struct
 - `func (Presentation) SyncTimingToAudio(ctx context.Context, opts TimingSyncOptions) (TimingSyncReport, error)`
 - `func (Presentation) Validate(ctx context.Context, opts ...ValidateOption) ValidationReport`
 - `func (Presentation) Write(ctx context.Context, w io.Writer, opts ...SaveOption) (SaveReport, error)`
+
+### `PtRect`
+
+Kind: struct
+
+**Stability:** Stable
+
+**Methods:**
+
+- `func (PtRect) EMU() (Rect, error)`
 
 ### `Quad`
 
@@ -895,9 +970,13 @@ Kind: struct
 
 - `func (Slide) AddAudio(ctx context.Context, src MediaSource, spec AudioSpec) (*AudioShape, error)`
 - `func (Slide) AddAutoShape(spec AutoShapeSpec) (*AutoShape, error)`
+- `func (Slide) AddAutoShapePt(spec AutoShapeSpecPt) (*AutoShape, error)`
 - `func (Slide) AddChart(ctx context.Context, spec ChartSpec) (*ChartShape, error)`
 - `func (Slide) AddPicture(ctx context.Context, src MediaSource, spec PictureSpec) (*PictureShape, error)`
+- `func (Slide) AddPicturePt(ctx context.Context, src MediaSource, spec PictureSpecPt) (*PictureShape, error)`
+- `func (Slide) AddTable(ctx context.Context, spec TableSpec) (*TableShape, error)`
 - `func (Slide) AddTextBox(spec TextBoxSpec) (*TextShape, error)`
+- `func (Slide) AddTextBoxPt(spec TextBoxSpecPt) (*TextShape, error)`
 - `func (Slide) AddVideo(ctx context.Context, src MediaSource, spec VideoSpec) (*VideoShape, error)`
 - `func (Slide) AdvanceAfter() (time.Duration, bool, error)` `[Stable]`
 - `func (Slide) Clone(policy *ClonePolicy) (*Slide, error)`
@@ -1003,6 +1082,10 @@ Kind: struct
 - `func (TableShape) StyleID() (string, error)`
 - `func (TableShape) Unmerge(r CellRange) error`
 
+### `TableSpec`
+
+Kind: struct
+
 ### `TableStyleFlags`
 
 Kind: `type`
@@ -1012,6 +1095,12 @@ Kind: `type`
 ### `TextBoxSpec`
 
 Kind: struct
+
+### `TextBoxSpecPt`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `TextFrame`
 
@@ -1164,6 +1253,7 @@ Kind: struct
 ## Functions
 
 - `func Annotate(err error, op string) error`
+- `func AssignGridBorders(rows, cols int, edges []GridEdge) (GridBorders, error)`
 - `func BoolPtr(b bool) *bool`
 - `func BooleanCustomProperty(v bool) CustomPropertyValue`
 - `func BytesMedia(data []byte, contentType string) MediaSource`
@@ -1193,6 +1283,7 @@ Kind: struct
 - `func WithBindReplaceMode(m ReplaceMode) BindOption`
 - `func WithBindStrict(strict bool) BindOption`
 - `func WithBudget(b Budget) OpenOption`
+- `func WithDeterministicSave(spec DeterministicSpec) SaveOption`
 - `func WithMergeTextPolicy(p MultiCellTextPolicy) MergeOption`
 - `func WithNewBudget(b Budget) NewOption`
 - `func WithNewTemplate(parts map[string][]byte) NewOption`

@@ -211,6 +211,18 @@ func BuildSavePlan(pk *Package, cs *ChangeSet) (*SavePlan, error) {
 			}
 		}
 	}
+	// DETER-01c：pk.rels 是 map，诊断追加顺序不稳定；SaveReport 需要
+	// 可复现，按 (Part, Code, Message) 显式排序。
+	sort.Slice(plan.Diagnostics, func(i, j int) bool {
+		a, b := plan.Diagnostics[i], plan.Diagnostics[j]
+		if a.Part != b.Part {
+			return a.Part < b.Part
+		}
+		if a.Code != b.Code {
+			return a.Code < b.Code
+		}
+		return a.Message < b.Message
+	})
 	return plan, nil
 }
 
@@ -251,7 +263,19 @@ func crossCheck(pk *Package, cs *ChangeSet) error {
 //
 // B1 语义：CopyOriginal 条目写入的是源包解压内容，逐字节一致；输出条目
 // 按 Part 名排序（确定性）。写入完成后输出仍可通过 Load 重新装配。
-func (plan *SavePlan) Write(pk *Package, w io.Writer) error {
+func (plan *SavePlan) Write(pk *Package, w io.Writer, opts ...WriteOption) error {
+	o := WriteOptions{}
+	for _, fn := range opts {
+		fn(&o)
+	}
+	if err := o.Deterministic.validate(); err != nil {
+		return err
+	}
+	return plan.write(pk, w, o)
+}
+
+// write 是 Write/SaveToFile 的共同实现；调用方已完成选项校验。
+func (plan *SavePlan) write(pk *Package, w io.Writer, o WriteOptions) error {
 	zw := zip.NewWriter(w)
 	// 整轮写入复用同一个复制缓冲（首次遇到 CopyOriginal 时才分配）：
 	// 避免每个未变 Part 各分配 32 KiB 的固定开销（详见 copyPart 注释）。
@@ -266,7 +290,7 @@ func (plan *SavePlan) Write(pk *Package, w io.Writer) error {
 		}
 		switch e.Action {
 		case EmitPatched, EmitNew:
-			f, err := zw.Create(entry)
+			f, err := createEntry(zw, entry, o.Deterministic)
 			if err != nil {
 				return fmt.Errorf("create entry %s: %w", e.Name, err)
 			}
@@ -286,10 +310,10 @@ func (plan *SavePlan) Write(pk *Package, w io.Writer) error {
 			// 注意：raw 直通路径由 tryRawCopyOriginal 自行调用 zw.CreateRaw 注册条目，
 			// **不得**在此前预先 zw.Create —— 否则同一 Part 会被注册两次，输出出现重复
 			// 条目（`archive/zip` 允许同名重复，verifyOutput 与 Load 均判失败）。
-			if raw, err := plan.tryRawCopyOriginal(pk, zw, e.Name); err != nil {
+			if raw, err := plan.tryRawCopyOriginal(pk, zw, e.Name, o.Deterministic); err != nil {
 				return err
 			} else if !raw {
-				f, err := zw.Create(entry)
+				f, err := createEntry(zw, entry, o.Deterministic)
 				if err != nil {
 					return fmt.Errorf("create entry %s: %w", e.Name, err)
 				}
@@ -308,6 +332,20 @@ func (plan *SavePlan) Write(pk *Package, w io.Writer) error {
 		return fmt.Errorf("close zip: %w", err)
 	}
 	return nil
+}
+
+// createEntry 创建普通输出条目。
+//
+// 非确定性模式保持既有 zw.Create 行为；确定性模式使用 CreateHeader 固定
+// Modified（CreateHeader 会同步生成 extended timestamp Extra，值来自同一
+// FixedTime，因此仍可复现）。
+func createEntry(zw *zip.Writer, entry string, det *Deterministic) (io.Writer, error) {
+	if det == nil {
+		return zw.Create(entry)
+	}
+	fh := &zip.FileHeader{Name: entry, Method: zip.Deflate}
+	fh.SetModTime(det.normalizedFixedTime())
+	return zw.CreateHeader(fh)
 }
 
 // copyPart 把源包的未变 Part 流式复制到输出条目（ADR-018 Tier 1）。
@@ -354,7 +392,7 @@ const copyPartBufSize = 32 * 1024
 //   - 仅 Store / Deflate 方法可被忠实复现，其余方法（加密型 /  exotic）一律不直通；
 //   - 排除加密帧（Flags bit0）与 data descriptor 帧（Flags bit3，尺寸可能不在头部）；
 //   - 尺寸必须已知（CompressedSize64 / UncompressedSize64 非零），排除 zip64 占位异常。
-func (plan *SavePlan) tryRawCopyOriginal(pk *Package, zw *zip.Writer, name PartName) (bool, error) {
+func (plan *SavePlan) tryRawCopyOriginal(pk *Package, zw *zip.Writer, name PartName, det *Deterministic) (bool, error) {
 	if strings.HasSuffix(string(name), ".xml") || strings.HasSuffix(string(name), ".rels") {
 		return false, nil
 	}
@@ -386,6 +424,13 @@ func (plan *SavePlan) tryRawCopyOriginal(pk *Package, zw *zip.Writer, name PartN
 	}
 	fh := f.FileHeader
 	fh.Name = entry // 与 Write 其余路径一致的条目名（去掉前导 /）
+	if det != nil {
+		// CreateRaw 直接写出 ModifiedDate/ModifiedTime 与 Extra，不做
+		// CreateHeader 的 Modified→DOS 转换。SetModTime 同时设置两者；
+		// 时间类 Extra 必须剔除，否则 reader 仍可能读到源时间。
+		fh.SetModTime(det.normalizedFixedTime())
+		fh.Extra = stripTimestampExtra(fh.Extra)
+	}
 	dst, err := zw.CreateRaw(&fh)
 	if err != nil {
 		return false, fmt.Errorf("create raw entry %s: %w", name, err)

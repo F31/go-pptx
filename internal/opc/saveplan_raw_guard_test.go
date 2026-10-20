@@ -204,7 +204,7 @@ func TestTryRawCopyOriginalSafetyGate(t *testing.T) {
 			pk := rawGuardPackage(t, c.media)
 			var buf bytes.Buffer
 			zw := zip.NewWriter(&buf)
-			raw, err := new(SavePlan).tryRawCopyOriginal(pk, zw, c.part)
+			raw, err := new(SavePlan).tryRawCopyOriginal(pk, zw, c.part, nil)
 			if err != nil {
 				t.Fatalf("tryRawCopyOriginal(%s) unexpected error: %v", c.part, err)
 			}

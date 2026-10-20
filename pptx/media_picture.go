@@ -641,7 +641,8 @@ func (p *Presentation) findExistingMedia(sum [32]byte, ct string) (opc.PartName,
 			return name, true
 		}
 	}
-	for name, ap := range p.addedParts {
+	for _, name := range p.sortedAddedPartNames() {
+		ap := p.addedParts[name]
 		s := string(name)
 		if !strings.HasPrefix(s, "/ppt/media/") {
 			continue

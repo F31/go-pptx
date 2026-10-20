@@ -66,8 +66,9 @@ func WithBudget(b Budget) OpenOption {
 type SaveOption func(*saveOptions)
 
 type saveOptions struct {
-	overwrite  bool
-	durability opc.Durability
+	overwrite     bool
+	durability    opc.Durability
+	deterministic *DeterministicSpec
 }
 
 // WithSaveOverwrite 显式允许覆盖已存在的目标文件（不绕过原子替换语义）。

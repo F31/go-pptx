@@ -589,7 +589,7 @@ func (p *Presentation) unknownSlideRef(slidePart, notesPart opc.PartName) (opc.P
 			return src, true
 		}
 	}
-	for name := range p.addedParts {
+	for _, name := range p.sortedAddedPartNames() {
 		if src := consider(name); src != "" {
 			return src, true
 		}

@@ -105,11 +105,14 @@ func TestCapability_FeaturesCoverBacklog(t *testing.T) {
 		"tool.capability_manifest",
 		"core.opc_relationships",
 		"save.atomic",
+		"save.deterministic",
 		"text.cross_run_replace",
 		"style.matrix_and_color",
 		"geom.full_readonly",
+		"unit.rounding",
 		"layout.section_fonts_handout_kinsoku",
 		"chart.labels_trendline_error_axis",
+		"table.exact_write",
 		"text.bodyprops_advanced",
 	} {
 		if !keys[must] {

@@ -347,6 +347,15 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Status: StatusSupported,
 		},
 		{
+			Key: "save.deterministic", Name: "确定性保存（固定 ZIP 时间与 docProps modified）",
+			Stage: "M1", TargetTier: "E", WorkPackage: "DETER-01",
+			Status: StatusSupported,
+			Limits: []string{
+				"未修改的非 XML Part 保留源压缩方法；跨来源打包一致需 D1b 压缩规范化。",
+				"承诺边界为同一输入包字节 + 同一文档状态。",
+			},
+		},
+		{
 			Key: "model.presentation", Name: "Presentation / Slide / Shape 受控句柄",
 			Stage: "M1", TargetTier: "E", WorkPackage: "MODEL-01",
 			Status: StatusSupported,
@@ -406,6 +415,15 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Status: StatusSupported,
 		},
 		{
+			Key: "unit.rounding", Name: "EMU 取整契约（Pt 输入 + RoundToEven）",
+			Stage: "M3", TargetTier: "E", WorkPackage: "UNIT-01",
+			Status: StatusPartial,
+			Limits: []string{
+				"首批覆盖 TextBox/AutoShape/Picture 的 Pt 重载；Table/Chart/Video/Audio 待真实消费者出现。",
+				"既有 EMUFromPoints/Inches 保持 legacy math.Round，不与新契约混用。",
+			},
+		},
+		{
 			Key: "geom.full_readonly", Name: "几何全集 / 自定义路径 / 效果 / 渐变 / 图案 / 线条",
 			Stage: "M6", TargetTier: "R", WorkPackage: "GEOM-02",
 			Status: StatusSupported,
@@ -454,6 +472,16 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Stage: "M3", TargetTier: "E", WorkPackage: "TABLE-01",
 			Status: StatusPartial,
 			Limits: []string{"基础合并 / 单元格边距与对齐；样式全表待立项。"},
+		},
+		{
+			Key: "table.exact_write", Name: "表格结构化写入与共享边归属",
+			Stage: "M3", TargetTier: "E", WorkPackage: "TABLE-02",
+			Status: StatusPartial,
+			Notes:  "四向边框（solid/dash）、纯色填充、创建期合并、边距/锚点；AssignGridBorders 按边界唯一归属。",
+			Limits: []string{
+				"对角线 TlToBr/BlToTr 与表格样式矩阵未实现。",
+				"合并区的共享边由 GridBorders.ApplyToCells 取外边界；内部边不写。",
+			},
 		},
 		{
 			Key: "clone.within_document", Name: "同文档受限页面复制",

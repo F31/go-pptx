@@ -22,9 +22,11 @@ import (
 type SaveReport struct {
 	// Revision 是保存所基于的文档 revision。
 	Revision uint64
+	// Deterministic 表示本次保存启用了确定性模式。
+	Deterministic bool
 	// ChangedParts 是输出中发生变化的 Part 名（排序）。
 	ChangedParts []string
-	// Diagnostics 是保存计划的非阻断诊断。
+	// Diagnostics 是保存计划的非阻断诊断（按稳定顺序排列）。
 	Diagnostics []Diagnostic
 }
 
@@ -64,6 +66,10 @@ func (p *Presentation) Save(ctx context.Context, path string, opts ...SaveOption
 	for _, fn := range opts {
 		fn(&o)
 	}
+	det, err := resolveDeterministic(o.deterministic)
+	if err != nil {
+		return SaveReport{}, Annotate(err, "Presentation.Save")
+	}
 	if p.closed {
 		return SaveReport{}, Annotate(ErrClosed, "Presentation.Save")
 	}
@@ -84,8 +90,9 @@ func (p *Presentation) Save(ctx context.Context, path string, opts ...SaveOption
 		}
 	}
 
-	// Modified 未显式指定时由库代管：保存前刷新为当前时间。
-	if err := p.flushAutoModified(); err != nil {
+	// Modified 未显式指定时由库代管：普通保存刷新为当前时间，
+	// 确定性保存使用 FixedTime。
+	if err := p.flushAutoModifiedAt(deterministicNow(det)); err != nil {
 		return SaveReport{}, Annotate(err, "Presentation.Save")
 	}
 	rev, plan, err := p.buildPlan()
@@ -96,16 +103,25 @@ func (p *Presentation) Save(ctx context.Context, path string, opts ...SaveOption
 		return SaveReport{}, Annotate(ErrConcurrentModification, "Presentation.Save")
 	}
 	err = plan.SaveToFile(p.pk, path,
-		opc.WithOverwrite(o.overwrite), opc.WithDurability(o.durability))
+		opc.WithOverwrite(o.overwrite), opc.WithDurability(o.durability),
+		opc.WithDeterministic(det))
 	if err != nil {
 		return SaveReport{}, Annotate(mapOCError(err), "Presentation.Save")
 	}
-	return planReport(rev, plan), nil
+	return planReport(rev, plan, det != nil), nil
 }
 
 // Write 将当前文档写入 w。已写入的字节无法回滚；I/O 失败时错误明确
 // 表明输出可能不完整（方案 §5）。
 func (p *Presentation) Write(ctx context.Context, w io.Writer, opts ...SaveOption) (SaveReport, error) {
+	o := saveOptions{}
+	for _, fn := range opts {
+		fn(&o)
+	}
+	det, err := resolveDeterministic(o.deterministic)
+	if err != nil {
+		return SaveReport{}, Annotate(err, "Presentation.Write")
+	}
 	if p.closed {
 		return SaveReport{}, Annotate(ErrClosed, "Presentation.Write")
 	}
@@ -118,8 +134,9 @@ func (p *Presentation) Write(ctx context.Context, w io.Writer, opts ...SaveOptio
 	if w == nil {
 		return SaveReport{}, Annotate(ErrInvalidArgument, "Presentation.Write")
 	}
-	// Modified 未显式指定时由库代管：保存前刷新为当前时间。
-	if err := p.flushAutoModified(); err != nil {
+	// Modified 未显式指定时由库代管：普通保存刷新为当前时间，
+	// 确定性保存使用 FixedTime。
+	if err := p.flushAutoModifiedAt(deterministicNow(det)); err != nil {
 		return SaveReport{}, Annotate(err, "Presentation.Write")
 	}
 	rev, plan, err := p.buildPlan()
@@ -129,12 +146,12 @@ func (p *Presentation) Write(ctx context.Context, w io.Writer, opts ...SaveOptio
 	if p.rev != rev {
 		return SaveReport{}, Annotate(ErrConcurrentModification, "Presentation.Write")
 	}
-	if err := plan.Write(p.pk, w); err != nil {
+	if err := plan.Write(p.pk, w, opc.WithWriteDeterministic(det)); err != nil {
 		return SaveReport{}, &OperationError{
 			Op:      "Presentation.Write",
 			Message: "write failed; output may be incomplete and cannot be rolled back",
 			Err:     mapOCError(err),
 		}
 	}
-	return planReport(rev, plan), nil
+	return planReport(rev, plan, det != nil), nil
 }

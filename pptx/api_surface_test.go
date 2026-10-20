@@ -31,7 +31,7 @@ import (
 
 // v1.0 冻结的计数不变量（grep 无法可靠复现，一律以 AST 口径为准）。
 const (
-	wantExportedTypes = 167 // 根包导出 type 总数（含 5 个 type alias）
+	wantExportedTypes = 179 // 根包导出 type 总数（含 5 个 type alias）
 	// ↑ 163 → 166（v2.0.x，2026-09-17）：导出签名此前直接引用 internal/opc 的
 	//   Budget / Durability / PartName，Go 的 internal 规则让外部模块无法引用它们
 	//   ——WithBudget/WithNewBudget/WithSaveDurability/PartBytes 以及
@@ -39,53 +39,63 @@ const (
 	//   导出字段全部"承诺了但调不动"（外部实测编译报 use of internal package）。
 	//   以 type alias 暴露到本包后，这些入口才真正可用；别名与内部类型同一类型，
 	//   零转换成本、零语义漂移，属**追加式**变更（binary-compat）。
-	wantStableSections = 42 // 带 "// Stable:" 段的顶层声明数（40 + 别名分组 1 段 + Durability 取值 1 段）
-	// ↑ 40 → 41 → 42：① 三个别名放在同一段 "// Stable:" 分组声明中（pptx/aliases.go）；
+	// ↑ 166 → 168（DETER-01a，2026-10-20）：新增 DeterministicSpec（确定性保存配置）。
+	// ↑ 168 → 172（UNIT-01，2026-10-20）：新增 PtRect / TextBoxSpecPt / AutoShapeSpecPt / PictureSpecPt。
+	// ↑ 172 → 179（TABLE-02/02a，2026-10-20）：新增 7 个表格写侧/归属类型。
+	wantStableSections = 54 // 带 "// Stable:" 段的顶层声明数（40 + 别名分组 1 + Durability 1 + DETER 1 + UNIT 4 + TABLE 7）
+	// ↑ 40 → 41 → 42 → 43：① 三个别名放在同一段 "// Stable:" 分组声明中（pptx/aliases.go）；
 	//   ② DurabilityDefault / DurabilityFull 随之成为对外契约（此前它们在 internal 里，
 	//      调用方拿不到 Durability 的任何取值，别名等于只能写零值）。
+	//   ③ DETER-01a 新增 DeterministicSpec，按 ADR-031/ADR-015 纳入 Stable。
+	//   ④ UNIT-01 新增 PtRect 与三个 Pt Spec，按 ADR-032 纳入 Stable（+4）。
+	//   ⑤ TABLE-02/02a 新增 7 个写侧/归属类型，按 ADR-033 纳入 Stable（+7）。
 	//   注意：本表只统计 GenDecl（type/var/const）——顶层导出**函数**（如 DefaultBudget）
 	//   不在任何维度内，见 loadAPISurface 的注释说明。
-	wantStableSymbols        = 65  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + 2 个 Durability 取值）
+	wantStableSymbols        = 77  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + Durability 2 + DETER 1 + UNIT 4 + TABLE 7）
 	wantExperimentalSections = 0   // 带 "// Experimental:" 段的顶层声明数（D-5 全部升 Stable，ADR-023）
-	wantStableMethods        = 135 // Stable type 上的导出方法数（131 + PartName 的 String/Valid/EntryName + Slide.AddTable）
+	wantStableMethods        = 141 // Stable type 上的导出方法数（131 + PartName 3 + Slide.AddTable + DETER/UNIT 4 + GridBorders 2）
 	// ↑ 131 → 134：PartName 别名升 Stable 后，其在 internal/opc 上声明的三个导出
 	//   方法（String/Valid/EntryName）经 addAliasMethods 计入 Stable 方法面——它们
 	//   正是外部读取 Part 字段后需要的辅助能力，纳入冻结属预期。
 	// ↑ 134 → 135（v2.0.3，2026-09-29）：Slide.AddTable 是表格创建侧的公开入口，
 	//   与读侧 TableShape 对称；按 ADR-015 流程评审后加入冻结清单（只增不改）。
+	// ↑ 135 → 139（2026-10-20）：Slide.AddTextBoxPt / AddAutoShapePt / AddPicturePt
+	//   与 PtRect.EMU；追加式 API，不改变既有 EMU 路径。
+	// ↑ 139 → 140（2026-10-20）：GridBorders.At；TABLE-02a 归属矩阵只读访问。
+	// ↑ 140 → 141（2026-10-20）：GridBorders.ApplyToCells；合并单元格外边界应用。
 	wantSentinels = 17 // 导出 Err* 哨兵数（不变）
 )
 
 // goldenExportedTypes 是 v1.0 冻结的根包导出 type 名单（排序后）。
 var goldenExportedTypes = []string{
 	"AnimationTimingPolicy", "AudioProfile", "AudioRole", "AudioShape", "AudioSpec",
-	"AutoShape", "AutoShapeSpec", "Bevel3D", "BindOption", "BindReport",
-	"BlipFillInfo", "BodyProps", "Budget", "Bullet", "BulletKind", "Camera3D",
+	"AutoShape", "AutoShapeSpec", "AutoShapeSpecPt", "Bevel3D", "BindOption", "BindReport",
+	"BlipFillInfo", "BodyProps", "BorderSpec", "Budget", "Bullet", "BulletKind", "Camera3D",
 	"CapabilityDimension", "CapabilityFeature", "CapabilityManifest", "CapabilityManifestSource", "CapabilityStatus",
-	"Cell", "CellBorder", "CellBorders", "CellFill", "CellRange",
+	"Cell", "CellBorder", "CellBorders", "CellBordersSpec", "CellFill", "CellFillSpec", "CellMargins", "CellRange", "CellSpec",
 	"CellText", "ChartAxisOptions", "ChartData", "ChartDataBook", "ChartDataLabel",
 	"ChartErrorBars", "ChartErrorType", "ChartSeries", "ChartShape", "ChartSpec",
 	"ChartTrendType", "ChartTrendline", "ChartType", "ChartWorkbookBuilder", "ClonePolicy",
 	"ColorSpec", "ColorTransform", "CoreProperties", "CorePropertiesPatch", "CustomPropertyKind",
-	"CustomPropertyValue", "CutOptions", "DefaultWorkbookBuilder", "Diagnostic", "Durability", "EMU",
+	"CustomPropertyValue", "CutOptions", "DefaultWorkbookBuilder", "DeterministicSpec", "Diagnostic", "Durability", "EMU",
 	"Effect", "EffectInfo", "EffectKind", "EffectsProvider", "EffectiveCellStyle", "FadeOptions",
 	"Field", "FieldKind", "FieldSpec", "FillInfo", "FillKind", "FillProvider",
 	"FontProperty", "FontSize", "FontStyle", "GeomAdjust", "GeomGuide",
 	"GeomPath", "GeometryInfo", "GeometryKind", "GeometryProvider", "GradientFill", "GradientStop",
-	"GroupShape", "HandoutMasterInfo", "IconMode", "KinsokuRule", "LayoutEmbeddedFont",
+	"GridBorders", "GridEdge", "GroupShape", "HandoutMasterInfo", "IconMode", "KinsokuRule", "LayoutEmbeddedFont",
 	"LayoutRef", "LayoutReport", "LayoutSection", "LightRig3D", "LineEnd",
 	"LineStyle", "LineProvider", "MatrixRefKind", "MediaSource", "MergeOption", "MultiCellTextPolicy",
 	"NewOption", "OpaqueShape", "OpenOption", "OperationError", "Optional",
 	"PageTiming", "Paragraph", "ParagraphProps", "ParagraphSpec", "ParsedColor",
-	"PartName", "PathCommand", "PatternFill", "PictureFitMode", "PictureShape", "PictureSpec",
-	"Placeholder", "PlaybackSpec", "PlaybackTrigger", "Point", "Presentation",
+	"PartName", "PathCommand", "PatternFill", "PictureFitMode", "PictureShape", "PictureSpec", "PictureSpecPt",
+	"Placeholder", "PlaybackSpec", "PlaybackTrigger", "Point", "Presentation", "PtRect",
 	"Quad", "Rect", "ReplaceHit", "ReplaceMode", "ReplaceOption",
 	"ReplaceResult", "ResolveContext", "ResolvedColor", "ResolvedFont", "ResolvedValue",
 	"RunProps", "RunSymbol", "SaveOption", "SaveReport", "Scene3DInfo",
 	"Severity", "Shape", "Shape3DInfo", "ShapeID", "ShapeKind",
 	"Slide", "SlideID", "Spacing", "SplitAxis", "SplitDir",
 	"StyleMatrixRef", "StylePart", "StyleSource", "StyleMatrixRefsProvider", "StyleStep", "StyleToggle",
-	"TabStop", "TableShape", "TableSpec", "TableStyleFlags", "TextBoxSpec", "TextFrame",
+	"TabStop", "TableShape", "TableSpec", "TableStyleFlags", "TextBoxSpec", "TextBoxSpecPt", "TextFrame",
 	"TextRun", "TextShape", "ThemeFontSlot", "TimingPlan", "TimingSyncOptions",
 	"TimingSyncReport", "TrackContribution", "TransitionDir", "TransitionSpec", "TransitionSpeed",
 	"TransitionType", "UnknownDurationPolicy", "ValidateOption", "ValidationReport", "VideoProfile",
@@ -94,18 +104,18 @@ var goldenExportedTypes = []string{
 
 // goldenStableSymbols 是 v1.0 冻结的 Stable 符号集合（排序后）。
 var goldenStableSymbols = []string{
-	"AudioShape", "AutoShape", "Budget", "CapabilityDimension", "CapabilityFeature",
-	"CapabilityManifest", "CapabilityManifestSource", "CapabilityStatus", "ChartDataBook", "ChartShape", "ChartWorkbookBuilder", "CustomPropertyKind", "CustomPropertyValue", "DefaultWorkbookBuilder",
+	"AudioShape", "AutoShape", "AutoShapeSpecPt", "BorderSpec", "Budget", "CapabilityDimension", "CapabilityFeature",
+	"CapabilityManifest", "CapabilityManifestSource", "CapabilityStatus", "CellBordersSpec", "CellFillSpec", "CellMargins", "CellSpec", "ChartDataBook", "ChartShape", "ChartWorkbookBuilder", "CustomPropertyKind", "CustomPropertyValue", "DefaultWorkbookBuilder", "DeterministicSpec",
 	"Diagnostic", "Durability", "DurabilityDefault", "DurabilityFull", "EffectsProvider", "EMU", "ErrAtomicReplaceUnavailable", "ErrClosed",
 	"ErrConcurrentModification", "ErrDurationUnknown", "ErrForeignReference", "ErrInvalidArgument",
 	"ErrLimitExceeded", "ErrMalformedPackage", "ErrNotFound", "ErrOutOfRange",
 	"ErrOutputExists", "ErrStaleHandle", "ErrTimingConflict", "ErrUnresolvedStyle",
-	"ErrUnsupportedEdit", "ErrUnsupportedFormat", "ErrValidationFailed", "FillProvider", "GeometryProvider", "GroupShape", "LineProvider",
+	"ErrUnsupportedEdit", "ErrUnsupportedFormat", "ErrValidationFailed", "FillProvider", "GeometryProvider", "GridBorders", "GridEdge", "GroupShape", "LineProvider",
 	"MultiCellTextPolicy", "OpaqueShape", "OperationError", "Paragraph",
-	"PartName", "PictureShape", "Point", "Presentation", "Quad",
+	"PartName", "PictureShape", "PictureSpecPt", "Point", "Presentation", "PtRect", "Quad",
 	"Rect", "ReplaceMode", "Severity", "Shape",
 	"ShapeID", "ShapeKind", "Slide", "SlideID", "StyleMatrixRefsProvider",
-	"TableShape", "TextFrame", "TextRun", "TextShape",
+	"TableShape", "TextBoxSpecPt", "TextFrame", "TextRun", "TextShape",
 	"ValidationReport", "VideoShape",
 }
 
@@ -129,7 +139,7 @@ var goldenStableMethods = []string{
 	"AutoShape.TextFrame", "CapabilityStatus.MarshalJSON", "CapabilityStatus.String",
 	"CapabilityStatus.UnmarshalJSON", "ChartShape.Data", "ChartShape.DataWithDiagnostics", "ChartShape.Kind",
 	"ChartShape.SetAltText", "ChartShape.SetData", "ChartShape.SetDecorative",
-	"DefaultWorkbookBuilder.Build", "EMU.Inches", "EMU.Points", "GroupShape.Children", "GroupShape.Kind",
+	"DefaultWorkbookBuilder.Build", "EMU.Inches", "EMU.Points", "GridBorders.ApplyToCells", "GridBorders.At", "GroupShape.Children", "GroupShape.Kind",
 	"OpaqueShape.Kind", "OperationError.Error", "OperationError.Unwrap",
 	"PartName.EntryName", "PartName.String", "PartName.Valid",
 	"Paragraph.AddRun", "Paragraph.AppendField", "Paragraph.Fields",
@@ -144,10 +154,10 @@ var goldenStableMethods = []string{
 	"Presentation.Revision", "Presentation.Save", "Presentation.SetChartWorkbookBuilder",
 	"Presentation.SetCoreProperties", "Presentation.SetCustomProperty", "Presentation.Slide",
 	"Presentation.SlideByID", "Presentation.Slides", "Presentation.SyncTimingToAudio",
-	"Presentation.Validate", "Presentation.Write", "Rect.Bottom",
+	"Presentation.Validate", "Presentation.Write", "PtRect.EMU", "Rect.Bottom",
 	"Rect.Contains", "Rect.Right", "ReplaceMode.String", "Severity.String", "ShapeKind.String", "Slide.AddAudio",
-	"Slide.AddAutoShape", "Slide.AddChart", "Slide.AddPicture",
-	"Slide.AddTable", "Slide.AddTextBox", "Slide.AddVideo", "Slide.AdvanceAfter",
+	"Slide.AddAutoShape", "Slide.AddAutoShapePt", "Slide.AddChart", "Slide.AddPicture", "Slide.AddPicturePt",
+	"Slide.AddTable", "Slide.AddTextBox", "Slide.AddTextBoxPt", "Slide.AddVideo", "Slide.AdvanceAfter",
 	"Slide.Clone", "Slide.EnsureSpeakerNotes", "Slide.HasTiming",
 	"Slide.Hidden", "Slide.ID",
 	"Slide.MoveShape", "Slide.Name", "Slide.NotesPart",

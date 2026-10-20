@@ -34,6 +34,11 @@ type TableSpec struct {
 	Name string
 	// Rows 是单元格文本矩阵（行主序）。
 	Rows [][]string
+	// Cells 是可选的结构化单元格定义（TABLE-02），与 Rows 互斥。
+	// 非空时由 Cells 推导行列数；未覆盖的格位自动补空单元格。
+	// 合并单元格的边框应放在锚点 CellSpec 上；可用 GridBorders.ApplyToCells
+	// 从几何归属矩阵生成合并区外边界。
+	Cells []CellSpec
 	// ColWidths 是每列宽度（EMU）。长度必须等于列数；为空时均分 Width。
 	ColWidths []int64
 	// RowHeights 是每行高度（EMU）。长度必须等于行数；为空时均分 Height。
@@ -59,7 +64,8 @@ func (s *Slide) AddTable(ctx context.Context, spec TableSpec) (*TableShape, erro
 	if err := ctx.Err(); err != nil {
 		return nil, Annotate(err, op)
 	}
-	if err := validateTableSpec(spec); err != nil {
+	layout, err := computeTableLayout(spec)
+	if err != nil {
 		return nil, err
 	}
 	doc, tree, err := s.slideTree()
@@ -70,7 +76,7 @@ func (s *Slide) AddTable(ctx context.Context, spec TableSpec) (*TableShape, erro
 	if err != nil {
 		return nil, Annotate(err, op)
 	}
-	frag, err := buildTableFrameFragment(id, spec)
+	frag, err := buildTableFrameFragment(id, spec, layout)
 	if err != nil {
 		return nil, Annotate(err, op)
 	}
@@ -88,54 +94,11 @@ func (s *Slide) AddTable(ctx context.Context, spec TableSpec) (*TableShape, erro
 	return s.tableHandleByID(id), nil
 }
 
-// validateTableSpec 校验表格规格：尺寸/行列必须是一个合法矩形。
-func validateTableSpec(spec TableSpec) error {
-	if spec.Width <= 0 || spec.Height <= 0 {
-		return &OperationError{Op: "Slide.AddTable", Message: "width/height must be > 0", Err: ErrInvalidArgument}
-	}
-	rows := len(spec.Rows)
-	if rows == 0 {
-		return &OperationError{Op: "Slide.AddTable", Message: "at least one row is required", Err: ErrInvalidArgument}
-	}
-	cols := len(spec.Rows[0])
-	if cols == 0 {
-		return &OperationError{Op: "Slide.AddTable", Message: "at least one column is required", Err: ErrInvalidArgument}
-	}
-	for i, row := range spec.Rows {
-		if len(row) != cols {
-			return &OperationError{
-				Op: "Slide.AddTable",
-				Message: fmt.Sprintf("ragged rows: row 0 has %d cells but row %d has %d",
-					cols, i, len(row)),
-				Err: ErrInvalidArgument,
-			}
-		}
-	}
-	if len(spec.ColWidths) > 0 && len(spec.ColWidths) != cols {
-		return &OperationError{
-			Op:      "Slide.AddTable",
-			Message: fmt.Sprintf("ColWidths length %d does not match column count %d", len(spec.ColWidths), cols),
-			Err:     ErrInvalidArgument,
-		}
-	}
-	if len(spec.RowHeights) > 0 && len(spec.RowHeights) != rows {
-		return &OperationError{
-			Op:      "Slide.AddTable",
-			Message: fmt.Sprintf("RowHeights length %d does not match row count %d", len(spec.RowHeights), rows),
-			Err:     ErrInvalidArgument,
-		}
-	}
-	return nil
-}
-
 // buildTableFrameFragment 构造 p:graphicFrame 片段（内嵌 a:tbl）。
 //
 // 表格图形框与图表一样是 spTree 的直接子元素；a:/r: 前缀由页面根元素
 // 作用域解析（与 buildChartFrameFragment 一致）。
-func buildTableFrameFragment(id int64, spec TableSpec) (string, error) {
-	rows := len(spec.Rows)
-	cols := len(spec.Rows[0])
-
+func buildTableFrameFragment(id int64, spec TableSpec, layout tableBuildLayout) (string, error) {
 	flags := ""
 	if spec.FirstRow {
 		flags += ` firstRow="1"`
@@ -157,34 +120,6 @@ func buildTableFrameFragment(id int64, spec TableSpec) (string, error) {
 		return "", &OperationError{Op: "Slide.AddTable", Message: "invalid name", Err: mapXMLError(err)}
 	}
 
-	// 列宽：显式 ColWidths 或均分 Width。
-	widths := make([]int64, cols)
-	if len(spec.ColWidths) == cols {
-		copy(widths, spec.ColWidths)
-	} else {
-		base := spec.Width / int64(cols)
-		rem := spec.Width % int64(cols)
-		for c := range widths {
-			widths[c] = base
-			if int64(c) < rem {
-				widths[c]++
-			}
-		}
-	}
-	heights := make([]int64, rows)
-	if len(spec.RowHeights) == rows {
-		copy(heights, spec.RowHeights)
-	} else {
-		base := spec.Height / int64(rows)
-		rem := spec.Height % int64(rows)
-		for r := range heights {
-			heights[r] = base
-			if int64(r) < rem {
-				heights[r]++
-			}
-		}
-	}
-
 	var b strings.Builder
 	b.WriteString(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="`)
 	b.WriteString(intString64(id))
@@ -203,18 +138,24 @@ func buildTableFrameFragment(id int64, spec TableSpec) (string, error) {
 	b.WriteString(`<a:graphic><a:graphicData uri="` + tablepkg.GraphicURI + `"><a:tbl>`)
 	b.WriteString(`<a:tblPr` + flags + `/>`)
 	b.WriteString(`<a:tblGrid>`)
-	for _, w := range widths {
+	for _, w := range layout.widths {
 		b.WriteString(`<a:gridCol w="`)
 		b.WriteString(intString64(w))
 		b.WriteString(`"/>`)
 	}
 	b.WriteString(`</a:tblGrid>`)
-	for r := 0; r < rows; r++ {
+	for r := 0; r < layout.rows; r++ {
 		b.WriteString(`<a:tr h="`)
-		b.WriteString(intString64(heights[r]))
+		b.WriteString(intString64(layout.heights[r]))
 		b.WriteString(`">`)
-		for c := 0; c < cols; c++ {
-			if err := writeTableCell(&b, spec.Rows[r][c]); err != nil {
+		for c := 0; c < layout.cols; c++ {
+			if layout.anchors == nil {
+				if err := writeTableCell(&b, spec.Rows[r][c], "", ""); err != nil {
+					return "", err
+				}
+				continue
+			}
+			if err := writeStructuredCell(&b, layout, r, c); err != nil {
 				return "", err
 			}
 		}
@@ -225,8 +166,13 @@ func buildTableFrameFragment(id int64, spec TableSpec) (string, error) {
 }
 
 // writeTableCell 写一个 a:tc：txBody(bodyPr + 按 '\n' 分段的 a:p/a:r/a:t) + tcPr。
-func writeTableCell(b *strings.Builder, text string) error {
-	b.WriteString(`<a:tc><a:txBody><a:bodyPr/>`)
+//
+// attrs 是 a:tc 的额外属性（合并/跨度）；tcPr 是完整的 a:tcPr 片段，
+// 为空时写自闭合 <a:tcPr/>。
+func writeTableCell(b *strings.Builder, text, attrs, tcPr string) error {
+	b.WriteString(`<a:tc`)
+	b.WriteString(attrs)
+	b.WriteString(`><a:txBody><a:bodyPr/>`)
 	lines := strings.Split(text, "\n")
 	if len(lines) == 0 {
 		lines = []string{""}
@@ -242,7 +188,13 @@ func writeTableCell(b *strings.Builder, text string) error {
 		}
 		b.WriteString(`</a:p>`)
 	}
-	b.WriteString(`</a:txBody><a:tcPr/></a:tc>`)
+	b.WriteString(`</a:txBody>`)
+	if tcPr == "" {
+		b.WriteString(`<a:tcPr/>`)
+	} else {
+		b.WriteString(tcPr)
+	}
+	b.WriteString(`</a:tc>`)
 	return nil
 }
 

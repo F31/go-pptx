@@ -41,8 +41,9 @@ const (
 
 // SaveOptions 是 SaveToFile 的选项集合。
 type SaveOptions struct {
-	Overwrite  bool
-	Durability Durability
+	Overwrite     bool
+	Durability    Durability
+	Deterministic *Deterministic
 }
 
 // SaveOption 是 SaveToFile 的函数式选项。
@@ -58,6 +59,24 @@ func WithDurability(d Durability) SaveOption {
 	return func(o *SaveOptions) { o.Durability = d }
 }
 
+// WithDeterministic 启用/关闭确定性元数据保存（DETER-01a）。
+func WithDeterministic(d *Deterministic) SaveOption {
+	return func(o *SaveOptions) { o.Deterministic = d }
+}
+
+// WriteOptions 是 SavePlan.Write 的选项集合。
+type WriteOptions struct {
+	Deterministic *Deterministic
+}
+
+// WriteOption 是 SavePlan.Write 的函数式选项。
+type WriteOption func(*WriteOptions)
+
+// WithWriteDeterministic 启用/关闭确定性元数据写入（DETER-01a）。
+func WithWriteDeterministic(d *Deterministic) WriteOption {
+	return func(o *WriteOptions) { o.Deterministic = d }
+}
+
 // tempPattern 是临时文件名模式（同目录、隐藏前缀、固定后缀便于清理检查）。
 const tempPattern = ".go-pptx-save-*.tmp"
 
@@ -71,6 +90,9 @@ func (plan *SavePlan) SaveToFile(pk *Package, path string, opts ...SaveOption) e
 	o := SaveOptions{}
 	for _, fn := range opts {
 		fn(&o)
+	}
+	if err := o.Deterministic.validate(); err != nil {
+		return err
 	}
 
 	// 0) 目标检查在写临时文件之前（快速失败，不产生临时文件）。
@@ -96,7 +118,7 @@ func (plan *SavePlan) SaveToFile(pk *Package, path string, opts ...SaveOption) e
 	}
 
 	// 1) 写入。I/O 失败时输出不完整，但仅存在于临时文件中。
-	if err := plan.Write(pk, tmp); err != nil {
+	if err := plan.write(pk, tmp, WriteOptions{Deterministic: o.Deterministic}); err != nil {
 		tmp.Close()
 		if rmErr := cleanupErr(); rmErr != nil {
 			return errors.Join(fmt.Errorf("write plan: %w", err), rmErr)
