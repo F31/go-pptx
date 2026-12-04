@@ -7,7 +7,7 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 (`// Stable:` / `// Experimental:` godoc tags). The per-type assignment is maintained in
 `docs/v1.0-freeze-list.md`.
 
-## [Unreleased] - 2026-12-04
+## [2.2.0] - 2026-12-04
 
 v2.2 生成基线：默认标准版式、占位符克隆、创建期尺寸、单事务 Batch 与创建侧富文本。
 纯追加式 API；现有 `AddSlide` / `Add*` 默认行为不变。
