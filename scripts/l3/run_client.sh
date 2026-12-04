@@ -15,7 +15,7 @@ DST="$3"
 ROOT="E:\\projects\\go-pptx"
 PS="/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 
-WORK="$(dirname "$0")/../.l3-output"
+WORK="$(dirname "$0")/../../.l3-output"
 mkdir -p "$WORK"
 
 cat > "$WORK/_run_job.ps1" <<EOF

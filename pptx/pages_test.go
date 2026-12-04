@@ -181,11 +181,14 @@ func TestLayoutsOnTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Layouts: %v", err)
 	}
-	if len(layouts) != 1 {
-		t.Fatalf("layouts = %d, want 1", len(layouts))
+	if len(layouts) != 4 {
+		t.Fatalf("layouts = %d, want 4", len(layouts))
 	}
-	if got := layouts[0].Name(); got != "Blank" {
-		t.Errorf("layout name = %q, want %q", got, "Blank")
+	wantNames := []string{"Blank", "Title Slide", "Title and Content", "Two Content"}
+	for i, want := range wantNames {
+		if got := layouts[i].Name(); got != want {
+			t.Errorf("layout[%d].Name = %q, want %q", i, got, want)
+		}
 	}
 }
 
@@ -195,7 +198,7 @@ func TestAddSlideGrowsDocumentAndPersists(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	layouts, err := p.Layouts()
-	if err != nil || len(layouts) != 1 {
+	if err != nil || len(layouts) != 4 {
 		t.Fatalf("Layouts: %d, %v", len(layouts), err)
 	}
 	lay := layouts[0]

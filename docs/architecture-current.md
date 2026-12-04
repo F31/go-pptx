@@ -235,3 +235,24 @@ v2.0 目标态见 [ADR-030](adr/ADR-030-v2-target-architecture.md)。
 
 当前导入路径：**`github.com/F31/go-pptx/v2/pptx`**（breaking change，
 v2.0 一次性迁移）。
+
+## Update 2026-12-04: v2.2 Generation Baseline
+
+v2.2 在公共门面 `pptx/` 增加生成基线，未改变既有分层与事务边界：
+
+- `pptx/template.go`：默认模板从 1 个 Blank 版式扩展为 4 个标准版式
+  （Blank / Title Slide / Title and Content / Two Content），master 的
+  `p:sldLayoutIdLst` 与关系流同步扩展。
+- `pptx/pages.go`：新增 `Presentation.AddSlideWithPlaceholders`；克隆版式
+  `p:sp` 占位符，跳过 date/footer/slideNum，重新分配 `cNvPr@id` 并清空正文。
+  `AddSlide` 仍创建空 spTree。
+- `pptx/slide_size.go`：新增 `SlideSize` / `Presentation.SlideSize` /
+  `New(WithSlideSize)`；创建期写入 `p:sldSz`，已有页面后拒绝改尺寸。
+- `pptx/batch.go`：新增 `Slide.NewBatch` / `Batch.Add*` / `Batch.Commit`；
+  首批覆盖 TextBox/AutoShape/Table，一次 `ApplyPatches` + 一次 commit。
+- `pptx/create.go` / `internal/document/text/body.go`：`TextBoxSpec.Body`
+  复用扩展后的 `BodyProps`（insets/anchor/wrap/autofit）；`ParagraphSpec`
+  支持段落属性、基础 bullet 与多 Run。
+
+上述改动仍遵循 ADR-002/013 的单一写路径：`editplan` 单事务、未修改 Part 字节保留、
+revision 递增与解析缓存失效语义不变。新增决策见 `docs/adr/ADR-035-generation-baseline.md`。

@@ -36,6 +36,9 @@ type TextBoxSpec struct {
 	// Text 是初始正文（纯文本）：'\n' 分行生成段落（与 SetPlainText
 	// 同语义）；空串生成一个空段落。
 	Text string
+	// Body 是文本框级 a:bodyPr 属性（内边距、锚点、换行、自动适应）。
+	// 零值表示不写；Set=true 的字段显式写入 XML。
+	Body BodyProps
 	// AltText 与 IsDecorative 语义见 §8.1（二者互斥）。
 	AltText      string
 	IsDecorative bool
@@ -67,7 +70,7 @@ func (s *Slide) AddTextBox(spec TextBoxSpec) (*TextShape, error) {
 	if spec.Width <= 0 || spec.Height <= 0 {
 		return nil, &OperationError{Op: op, Message: "width/height must be > 0", Err: ErrInvalidArgument}
 	}
-	frag, err := buildSpFragment(spKindTextBox, spec.X, spec.Y, spec.Width, spec.Height, "", spec.Name, spec.Text, spec.AltText, spec.IsDecorative)
+	frag, err := buildSpFragment(spKindTextBox, spec.X, spec.Y, spec.Width, spec.Height, "", spec.Name, spec.Text, spec.Body, spec.AltText, spec.IsDecorative)
 	if err != nil {
 		return nil, Annotate(err, op)
 	}
@@ -86,7 +89,7 @@ func (s *Slide) AddAutoShape(spec AutoShapeSpec) (*AutoShape, error) {
 	if !validPresetName(spec.Geometry) {
 		return nil, &OperationError{Op: op, Message: "geometry must be a non-empty preset name", Err: ErrInvalidArgument}
 	}
-	frag, err := buildSpFragment(spKindAutoShape, spec.X, spec.Y, spec.Width, spec.Height, spec.Geometry, spec.Name, spec.Text, spec.AltText, spec.IsDecorative)
+	frag, err := buildSpFragment(spKindAutoShape, spec.X, spec.Y, spec.Width, spec.Height, spec.Geometry, spec.Name, spec.Text, BodyProps{}, spec.AltText, spec.IsDecorative)
 	if err != nil {
 		return nil, Annotate(err, op)
 	}
@@ -103,7 +106,7 @@ func (s *Slide) appendSpFragment(op string, frag string) (*AutoShape, error) {
 	if err != nil {
 		return nil, Annotate(err, op)
 	}
-	frag = strings.Replace(frag, `__SHAPE_ID__`, intString64(id), 1)
+	frag = strings.ReplaceAll(frag, `__SHAPE_ID__`, intString64(id))
 	ap, err := xmlstore.AppendChild(tree, []byte(frag))
 	if err != nil {
 		return nil, Annotate(mapXMLError(err), op)
@@ -260,19 +263,38 @@ func (s *Slide) MoveShape(id ShapeID, zIndex int) error {
 
 // ---------- TextFrame.AddParagraph ----------
 
-// ParagraphSpec 描述追加到正文的段落（§20.2）。
-type ParagraphSpec struct {
-	// Text 是段落文本（纯文本，不做 \n 分行——分行需多次 AddParagraph）。
-	Text string
-	// Style 是首个 Run 的字符格式（patch 语义同 Paragraph.AddRun；
-	// 未设置任何字段时不写 a:rPr）。
+// RunSpec 描述段落内一个 Run 的文本与字符格式。
+type RunSpec struct {
+	Text  string
 	Style FontStyle
+}
+
+// ParagraphSpec 描述追加到正文的段落（§20.2 + v2.2 创建侧富文本）。
+//
+// Text/Style 是单 Run 简写；Runs 非空时使用 Runs，二者互斥。
+// Level/Indent/MarginLeft/MarginRight/Align 的零值表示不写对应本地属性。
+// LineSpacing/SpaceBefore/SpaceAfter/Bullet 为 nil 表示沿用继承。
+type ParagraphSpec struct {
+	Text  string
+	Style FontStyle
+	Runs  []RunSpec
+
+	Level       int32
+	Align       string
+	Indent      EMU
+	MarginLeft  EMU
+	MarginRight EMU
+
+	LineSpacing *Spacing
+	SpaceBefore *Spacing
+	SpaceAfter  *Spacing
+	Bullet      *Bullet
 }
 
 // AddParagraph 在正文末尾追加段落，返回其句柄（§20.2）。
 //
 // 段落追加为最后一个 a:p（在既有段落之后，不影响 bodyPr/lstStyle）。
-// Text 非空时生成一个 Run；Style 为零值表示不写字符格式。
+// Text/Style 是单 Run 简写；Runs 非空时按 Runs 生成多个 Run。
 func (t *TextFrame) AddParagraph(spec ParagraphSpec) (*Paragraph, error) {
 	const op = "TextFrame.AddParagraph"
 	doc, body, err := t.locate()
@@ -282,28 +304,11 @@ func (t *TextFrame) AddParagraph(spec ParagraphSpec) (*Paragraph, error) {
 	if body.SelfClosing() {
 		return nil, &OperationError{Op: op, Part: string(t.part), Message: "txBody is self-closing", Err: ErrUnsupportedEdit}
 	}
-	var sb strings.Builder
-	sb.WriteString("<a:p>")
-	if spec.Text != "" || spec.Style.AnySet() {
-		sb.WriteString("<a:r>")
-		if spec.Style.AnySet() {
-			frag, err := textpkg.BuildRPrFragment("a", spec.Style)
-			if err != nil {
-				return nil, Annotate(err, op)
-			}
-			sb.WriteString(frag)
-		}
-		if spec.Text != "" {
-			esc, err := xmlstore.EscapeText(spec.Text)
-			if err != nil {
-				return nil, Annotate(mapXMLError(err), op)
-			}
-			sb.WriteString("<a:t>" + esc + "</a:t>")
-		}
-		sb.WriteString("</a:r>")
+	frag, err := buildParagraphFragment(spec)
+	if err != nil {
+		return nil, Annotate(err, op)
 	}
-	sb.WriteString("</a:p>")
-	ap, err := xmlstore.AppendChild(body, []byte(sb.String()))
+	ap, err := xmlstore.AppendChild(body, []byte(frag))
 	if err != nil {
 		return nil, Annotate(mapXMLError(err), op)
 	}
@@ -318,6 +323,179 @@ func (t *TextFrame) AddParagraph(spec ParagraphSpec) (*Paragraph, error) {
 	return &Paragraph{textNode: textNode{p: t.p, part: t.part, path: t.path}, idx: n}, nil
 }
 
+// buildParagraphFragment 构造一个 a:p（pPr + Runs/单 Run）。
+func buildParagraphFragment(spec ParagraphSpec) (string, error) {
+	if len(spec.Runs) > 0 && (spec.Text != "" || spec.Style.AnySet()) {
+		return "", &OperationError{Op: "AddParagraph", Message: "Runs is mutually exclusive with Text/Style", Err: ErrInvalidArgument}
+	}
+	if spec.Level < 0 || spec.Level > 8 {
+		return "", &OperationError{Op: "AddParagraph", Message: "level must be in [0,8]", Err: ErrInvalidArgument}
+	}
+	if spec.Align != "" && !paragraphAlignAllowed(spec.Align) {
+		return "", &OperationError{Op: "AddParagraph", Message: "invalid align " + spec.Align, Err: ErrInvalidArgument}
+	}
+	pPr, err := buildParagraphPropsFragment(spec)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("<a:p>")
+	b.WriteString(pPr)
+	if len(spec.Runs) > 0 {
+		for _, run := range spec.Runs {
+			if err := writeRun(&b, run.Text, run.Style); err != nil {
+				return "", err
+			}
+		}
+	} else if spec.Text != "" || spec.Style.AnySet() {
+		if err := writeRun(&b, spec.Text, spec.Style); err != nil {
+			return "", err
+		}
+	}
+	b.WriteString("</a:p>")
+	return b.String(), nil
+}
+
+func writeRun(b *strings.Builder, text string, style FontStyle) error {
+	b.WriteString("<a:r>")
+	if style.AnySet() {
+		frag, err := textpkg.BuildRPrFragment("a", style)
+		if err != nil {
+			return err
+		}
+		b.WriteString(frag)
+	}
+	if text != "" {
+		esc, err := xmlstore.EscapeText(text)
+		if err != nil {
+			return err
+		}
+		b.WriteString("<a:t>" + esc + "</a:t>")
+	}
+	b.WriteString("</a:r>")
+	return nil
+}
+
+func buildParagraphPropsFragment(spec ParagraphSpec) (string, error) {
+	var attrs strings.Builder
+	if spec.Level > 0 {
+		attrs.WriteString(` lvl="` + strconv.FormatInt(int64(spec.Level), 10) + `"`)
+	}
+	if spec.Align != "" {
+		attrs.WriteString(` algn="` + spec.Align + `"`)
+	}
+	if spec.Indent != 0 {
+		attrs.WriteString(` indent="` + intString64(int64(spec.Indent)) + `"`)
+	}
+	if spec.MarginLeft != 0 {
+		attrs.WriteString(` marL="` + intString64(int64(spec.MarginLeft)) + `"`)
+	}
+	if spec.MarginRight != 0 {
+		attrs.WriteString(` marR="` + intString64(int64(spec.MarginRight)) + `"`)
+	}
+	var children strings.Builder
+	for _, item := range []struct {
+		name string
+		sp   *Spacing
+	}{{"lnSpc", spec.LineSpacing}, {"spcBef", spec.SpaceBefore}, {"spcAft", spec.SpaceAfter}} {
+		if item.sp == nil {
+			continue
+		}
+		frag, err := spacingFragment("a", item.name, *item.sp)
+		if err != nil {
+			return "", err
+		}
+		children.WriteString(frag)
+	}
+	if spec.Bullet != nil {
+		frag, err := bulletFragment("a", *spec.Bullet)
+		if err != nil {
+			return "", err
+		}
+		children.WriteString(frag)
+	}
+	if attrs.Len() == 0 && children.Len() == 0 {
+		return "", nil
+	}
+	var b strings.Builder
+	b.WriteString("<a:pPr")
+	b.WriteString(attrs.String())
+	if children.Len() == 0 {
+		b.WriteString("/>")
+		return b.String(), nil
+	}
+	b.WriteString(">")
+	b.WriteString(children.String())
+	b.WriteString("</a:pPr>")
+	return b.String(), nil
+}
+
+func spacingFragment(prefix, name string, sp Spacing) (string, error) {
+	if sp.Value < 0 {
+		return "", &OperationError{Op: "AddParagraph", Message: name + " must be >= 0", Err: ErrInvalidArgument}
+	}
+	var inner string
+	switch sp.Kind {
+	case "pct":
+		inner = "<" + prefix + `:spcPct val="` + strconv.FormatInt(int64(sp.Value), 10) + `"/>`
+	case "pts":
+		inner = "<" + prefix + `:spcPts val="` + strconv.FormatInt(int64(sp.Value), 10) + `"/>`
+	default:
+		return "", &OperationError{Op: "AddParagraph", Message: "spacing kind must be pct or pts", Err: ErrInvalidArgument}
+	}
+	return "<" + prefix + ":" + name + ">" + inner + "</" + prefix + ":" + name + ">", nil
+}
+
+func bulletFragment(prefix string, b Bullet) (string, error) {
+	switch b.Kind {
+	case BulletNone:
+		return "<" + prefix + ":buNone/>", nil
+	case BulletChar:
+		if b.Char == "" {
+			return "", &OperationError{Op: "AddParagraph", Message: "bullet char must not be empty", Err: ErrInvalidArgument}
+		}
+		char, err := xmlstore.EscapeAttrValue(b.Char, '"')
+		if err != nil {
+			return "", err
+		}
+		inner := "<" + prefix + `:buChar char="` + char + `"/>`
+		if b.Font != "" {
+			font, err := xmlstore.EscapeAttrValue(b.Font, '"')
+			if err != nil {
+				return "", err
+			}
+			inner = "<" + prefix + `:buFont typeface="` + font + `"/>` + inner
+		}
+		return inner, nil
+	case BulletAutoNum:
+		typ := b.AutoNumType
+		if typ == "" {
+			typ = "arabicPeriod"
+		}
+		esc, err := xmlstore.EscapeAttrValue(typ, '"')
+		if err != nil {
+			return "", err
+		}
+		attrs := ` type="` + esc + `"`
+		if b.StartAt != 0 {
+			attrs += ` startAt="` + strconv.FormatInt(int64(b.StartAt), 10) + `"`
+		}
+		return "<" + prefix + ":buAutoNum" + attrs + "/>", nil
+	case BulletBlip, BulletUnknown:
+		return "", &OperationError{Op: "AddParagraph", Message: "unsupported bullet kind", Err: ErrUnsupportedEdit}
+	default:
+		return "", &OperationError{Op: "AddParagraph", Message: "unsupported bullet kind", Err: ErrUnsupportedEdit}
+	}
+}
+
+func paragraphAlignAllowed(v string) bool {
+	switch v {
+	case "l", "ctr", "r", "just", "dist":
+		return true
+	}
+	return false
+}
+
 // ---------- 内部辅助 ----------
 
 type spKind int
@@ -329,7 +507,7 @@ const (
 
 // buildSpFragment 构造 p:sp 片段。geom：文本框恒 "rect"；自选图形为
 // preset 名。id 为 __SHAPE_ID__ 占位，由 appendSpFragment 分配后替换。
-func buildSpFragment(kind spKind, x, y, cx, cy int64, geom, name, text, altText string, decorative bool) (string, error) {
+func buildSpFragment(kind spKind, x, y, cx, cy int64, geom, name, text string, body BodyProps, altText string, decorative bool) (string, error) {
 	txBox := ""
 	defName := "Shape "
 	prst := geom
@@ -356,39 +534,43 @@ func buildSpFragment(kind spKind, x, y, cx, cy int64, geom, name, text, altText 
 		descr = ` descr="` + esc + `"`
 	}
 
-	var body strings.Builder
-	body.WriteString(`<p:sp><p:nvSpPr><p:cNvPr id="__SHAPE_ID__" name="`)
-	body.WriteString(nv)
-	body.WriteString(`"` + descr + `/>`)
-	body.WriteString(`<p:cNvSpPr` + txBox + `/><p:nvPr/></p:nvSpPr>`)
-	body.WriteString(`<p:spPr><a:xfrm><a:off x="`)
-	body.WriteString(intString64(x))
-	body.WriteString(`" y="`)
-	body.WriteString(intString64(y))
-	body.WriteString(`"/><a:ext cx="`)
-	body.WriteString(intString64(cx))
-	body.WriteString(`" cy="`)
-	body.WriteString(intString64(cy))
-	body.WriteString(`"/></a:xfrm><a:prstGeom prst="`)
-	body.WriteString(prst)
-	body.WriteString(`"><a:avLst/></a:prstGeom></p:spPr>`)
+	var sb strings.Builder
+	sb.WriteString(`<p:sp><p:nvSpPr><p:cNvPr id="__SHAPE_ID__" name="`)
+	sb.WriteString(nv)
+	sb.WriteString(`"` + descr + `/>`)
+	sb.WriteString(`<p:cNvSpPr` + txBox + `/><p:nvPr/></p:nvSpPr>`)
+	sb.WriteString(`<p:spPr><a:xfrm><a:off x="`)
+	sb.WriteString(intString64(x))
+	sb.WriteString(`" y="`)
+	sb.WriteString(intString64(y))
+	sb.WriteString(`"/><a:ext cx="`)
+	sb.WriteString(intString64(cx))
+	sb.WriteString(`" cy="`)
+	sb.WriteString(intString64(cy))
+	sb.WriteString(`"/></a:xfrm><a:prstGeom prst="`)
+	sb.WriteString(prst)
+	sb.WriteString(`"><a:avLst/></a:prstGeom></p:spPr>`)
 	// txBody：bodyPr + lstStyle + 段落（Text 按 '\n' 分行，同 SetPlainText
 	// 语义；空文本生成一个空段落，保证 txBody 至少一个 a:p）。
-	body.WriteString(`<p:txBody><a:bodyPr/><a:lstStyle/>`)
+	bodyPr, err := textpkg.BuildBodyPrFragment("a", body)
+	if err != nil {
+		return "", err
+	}
+	sb.WriteString(`<p:txBody>` + bodyPr + `<a:lstStyle/>`)
 	lines := strings.Split(text, "\n")
 	for _, line := range lines {
-		body.WriteString(`<a:p>`)
+		sb.WriteString(`<a:p>`)
 		if line != "" {
 			esc, err := xmlstore.EscapeText(line)
 			if err != nil {
 				return "", &OperationError{Op: "AddShape", Message: "invalid text", Err: mapXMLError(err)}
 			}
-			body.WriteString(`<a:r><a:t>` + esc + `</a:t></a:r>`)
+			sb.WriteString(`<a:r><a:t>` + esc + `</a:t></a:r>`)
 		}
-		body.WriteString(`</a:p>`)
+		sb.WriteString(`</a:p>`)
 	}
-	body.WriteString(`</p:txBody></p:sp>`)
-	return body.String(), nil
+	sb.WriteString(`</p:txBody></p:sp>`)
+	return sb.String(), nil
 }
 
 // validPresetName 校验 preset 几何名是安全 token：非空、无空白与

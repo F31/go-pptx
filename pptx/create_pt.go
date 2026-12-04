@@ -10,6 +10,7 @@ type TextBoxSpecPt struct {
 	Rect         PtRect
 	Name         string
 	Text         string
+	Body         BodyProps
 	AltText      string
 	IsDecorative bool
 }
@@ -45,7 +46,7 @@ func (s *Slide) AddTextBoxPt(spec TextBoxSpecPt) (*TextShape, error) {
 	}
 	return s.AddTextBox(TextBoxSpec{
 		X: int64(r.X), Y: int64(r.Y), Width: int64(r.W), Height: int64(r.H),
-		Name: spec.Name, Text: spec.Text, AltText: spec.AltText, IsDecorative: spec.IsDecorative,
+		Name: spec.Name, Text: spec.Text, Body: spec.Body, AltText: spec.AltText, IsDecorative: spec.IsDecorative,
 	})
 }
 

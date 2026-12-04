@@ -131,6 +131,11 @@ func New(opts ...NewOption) (*Presentation, error) {
 	for name, content := range o.template {
 		parts[name] = content
 	}
+	if o.slideSize != nil {
+		if err := applySlideSizeToParts(parts, *o.slideSize); err != nil {
+			return nil, Annotate(err, "Presentation.New")
+		}
+	}
 	data, err := buildPackageZip(parts)
 	if err != nil {
 		return nil, Annotate(err, "Presentation.New")

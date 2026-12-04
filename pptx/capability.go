@@ -249,9 +249,10 @@ func populateCapabilityDimensions(m *CapabilityManifest) {
 	}
 	m.Dimensions[CapabilityCreate] = CapabilityDimension{
 		Status: StatusPartial,
-		Notes:  "受限创建：text / shape / picture / audio / video / chart / slide（显式 API，§20.2）。",
+		Notes:  "受限创建：text / shape / picture / table / audio / video / chart / slide（显式 API，§20.2）。",
 		AppliesTo: []string{
-			"Slide.AddTextBox / AddAutoShape / AddPicture / AddAudio / AddVideo / AddChart",
+			"Slide.AddTextBox / AddAutoShape / AddPicture / AddTable / AddAudio / AddVideo / AddChart",
+			"Slide.AddSlideWithPlaceholders / AddSlide / NewBatch / Batch.Commit",
 			"Slide.RemoveShape / MoveShape（z-order 调整）",
 			"TextFrame.AddParagraph（段落创建；Run 已有 AddRun）",
 			"Presentation.AddSlide / Clone 同文档受限复制",
@@ -260,6 +261,7 @@ func populateCapabilityDimensions(m *CapabilityManifest) {
 			"未声明的 shape 类型返回 ErrUnsupportedEdit。",
 			"AutoShape.Geometry 需为合法 preset 名（a:prstGeom@prst）；不白名单，由调用方自担拼写。",
 			"AddTextBox/AddAutoShape 仅创建顶层形状；组内子形状不暴露独立创建 API。",
+			"Batch 首批覆盖 TextBox/AutoShape/Table；Picture/Chart 批量随媒体/图表批次扩展。",
 			"RemoveShape 拒绝删除被 p:timing 引用（@spid）的形状；媒体共享 Part 保留（GC 推迟）。",
 			"音频/视频需提供 source 字节或 MediaSource；不允许凭空构造。",
 		},
@@ -359,6 +361,34 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Key: "model.presentation", Name: "Presentation / Slide / Shape 受控句柄",
 			Stage: "M1", TargetTier: "E", WorkPackage: "MODEL-01",
 			Status: StatusSupported,
+		},
+		{
+			Key: "slide.placeholders", Name: "标准版式与占位符克隆",
+			Stage: "v2.2", TargetTier: "E", WorkPackage: "SLIDE-02",
+			Status: StatusSupported,
+			Notes:  "New() 内置 Blank / Title Slide / Title and Content / Two Content；AddSlideWithPlaceholders 克隆可编辑占位符并跳过 latent。",
+			Limits: []string{"AddSlide 默认仍为空页；克隆是显式入口。", "仅克隆 p:sp 占位符；图片/图表占位符不在首版。", "非标准前缀的用户模板可能因命名空间作用域拒绝克隆。"},
+		},
+		{
+			Key: "slide.size", Name: "幻灯片尺寸读取与创建期设置",
+			Stage: "v2.2", TargetTier: "E", WorkPackage: "SLIDE-01",
+			Status: StatusSupported,
+			Notes:  "SlideSize() 读取 p:sldSz；New(WithSlideSize) 写入 custom/标准类型。",
+			Limits: []string{"已有页面后不支持改尺寸（ErrUnsupportedEdit）。", "范围 1–56 英寸（914400–51206400 EMU）。"},
+		},
+		{
+			Key: "bulk.shape", Name: "单事务批量形状构建",
+			Stage: "v2.2", TargetTier: "E", WorkPackage: "BULK-01",
+			Status: StatusPartial,
+			Notes:  "Slide.NewBatch / Batch.AddTextBox / AddAutoShape / AddTable / Commit；一次 revision、失败零残留。",
+			Limits: []string{"Picture/Chart 不在首批 Batch 范围。", "错误为 sticky；任一 Add 失败后整批丢弃。"},
+		},
+		{
+			Key: "text.authoring", Name: "创建侧文本框与段落格式",
+			Stage: "v2.2", TargetTier: "E", WorkPackage: "TEXT-04a",
+			Status: StatusPartial,
+			Notes:  "TextBoxSpec.Body 支持 insets/anchor/wrap/autofit；ParagraphSpec 支持对齐/缩进/行距/段前段后/bullet 与多 Run。",
+			Limits: []string{"不支持 buBlip/未知 bullet；图案填充与效果写入不在本批。"},
 		},
 		{
 			Key: "text.paragraphs_runs", Name: "段落 / Run / 备注属性 patch",

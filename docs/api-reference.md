@@ -8,9 +8,9 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 179 |
-| Top-level functions | 39 |
-| Exported methods | 150 |
+| Exported types | 183 |
+| Top-level functions | 40 |
+| Exported methods | 160 |
 | Constants | 151 |
 | Package vars & error sentinels | 18 |
 
@@ -83,6 +83,27 @@ Kind: struct
 Kind: struct
 
 **Stability:** Stable
+
+### `Batch`
+
+Kind: struct
+
+**Methods:**
+
+- `func (Batch) AddAutoShape(spec AutoShapeSpec) (ShapeID, error)`
+- `func (Batch) AddTable(ctx context.Context, spec TableSpec) (ShapeID, error)`
+- `func (Batch) AddTextBox(spec TextBoxSpec) (ShapeID, error)`
+- `func (Batch) Commit() error`
+- `func (Batch) Len() int`
+
+### `BatchItemError`
+
+Kind: struct
+
+**Methods:**
+
+- `func (BatchItemError) Error() string`
+- `func (BatchItemError) Unwrap() error`
 
 ### `Bevel3D`
 
@@ -794,6 +815,7 @@ Kind: struct
 **Methods:**
 
 - `func (Presentation) AddSlide(layout *LayoutRef) (*Slide, error)`
+- `func (Presentation) AddSlideWithPlaceholders(layout *LayoutRef) (*Slide, error)`
 - `func (Presentation) ApplyTimingPlan(_ context.Context, plan TimingPlan) (TimingSyncReport, error)`
 - `func (Presentation) Bind(data map[string]any, opts ...BindOption) (BindReport, error)`
 - `func (Presentation) Capability(sourcePath string) CapabilityManifest`
@@ -815,6 +837,7 @@ Kind: struct
 - `func (Presentation) SetCustomProperty(name string, value CustomPropertyValue) error`
 - `func (Presentation) Slide(index int) (*Slide, error)`
 - `func (Presentation) SlideByID(id SlideID) (*Slide, error)`
+- `func (Presentation) SlideSize() (SlideSize, error)`
 - `func (Presentation) Slides() ([]*Slide, error)`
 - `func (Presentation) SyncTimingToAudio(ctx context.Context, opts TimingSyncOptions) (TimingSyncReport, error)`
 - `func (Presentation) Validate(ctx context.Context, opts ...ValidateOption) ValidationReport`
@@ -904,6 +927,10 @@ Kind: `type`
 
 > Character run properties.
 
+### `RunSpec`
+
+Kind: struct
+
 ### `RunSymbol`
 
 Kind: `type`
@@ -986,6 +1013,7 @@ Kind: struct
 - `func (Slide) ID() SlideID`
 - `func (Slide) MoveShape(id ShapeID, zIndex int) error`
 - `func (Slide) Name() string`
+- `func (Slide) NewBatch() (*Batch, error)`
 - `func (Slide) NotesPart() string`
 - `func (Slide) PartName() string`
 - `func (Slide) Placeholders() ([]*Placeholder, error)`
@@ -1006,6 +1034,10 @@ Kind: struct
 Kind: `type`
 
 > A stable page identifier (uint32).
+
+### `SlideSize`
+
+Kind: struct
 
 ### `Spacing`
 
@@ -1291,6 +1323,7 @@ Kind: struct
 - `func WithReplacementStyle(style FontStyle) ReplaceOption`
 - `func WithSaveDurability(d Durability) SaveOption`
 - `func WithSaveOverwrite(v bool) SaveOption`
+- `func WithSlideSize(size SlideSize) NewOption`
 
 ## Constants
 

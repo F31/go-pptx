@@ -123,8 +123,13 @@ func TestSlideClone_BasicStructure(t *testing.T) {
 	if !sawChart || !sawLayout {
 		t.Errorf("cloned rels missing chart(%v)/layout(%v)", sawChart, sawLayout)
 	}
-	// 版式不复制：包内仍只有一个 layout Part。
-	if !p.hasPartCurrent("/ppt/slideLayouts/slideLayout1.xml") || p.hasPartCurrent("/ppt/slideLayouts/slideLayout2.xml") {
+	// 版式不复制：默认模板的 4 个标准版式仍在，且不出现第 5 个。
+	for i := 1; i <= 4; i++ {
+		if !p.hasPartCurrent(opc.PartName("/ppt/slideLayouts/slideLayout" + string(rune('0'+i)) + ".xml")) {
+			t.Errorf("standard layout %d missing", i)
+		}
+	}
+	if p.hasPartCurrent("/ppt/slideLayouts/slideLayout5.xml") {
 		t.Error("layout should be reused, not cloned")
 	}
 }

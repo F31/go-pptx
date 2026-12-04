@@ -217,3 +217,109 @@ func TestParagraphText(t *testing.T) {
 		t.Errorf("ParagraphText = %q, want hif", got)
 	}
 }
+
+func TestBodyPropsV22ParseAndBuild(t *testing.T) {
+	if !BodyPropsAnySet(BodyProps{MarginLeft: model.NewOptional(model.EMU(1))}) {
+		t.Error("margin should count as set")
+	}
+	if !AnchorAllowed("ctr") || AnchorAllowed("bogus") {
+		t.Error("AnchorAllowed mismatch")
+	}
+	if !WrapAllowed("none") || WrapAllowed("bogus") {
+		t.Error("WrapAllowed mismatch")
+	}
+	if !AutoFitAllowed("shrink") || AutoFitAllowed("bogus") {
+		t.Error("AutoFitAllowed mismatch")
+	}
+	doc := idx(t, `<a:bodyPr xmlns:a="`+dd+`" lIns="1" tIns="2" rIns="3" bIns="4" anchor="ctr" wrap="none"><a:normAutofit/></a:bodyPr>`)
+	p := ParseBodyProps(doc, doc.Root())
+	if p.MarginLeft.Value != 1 || p.MarginTop.Value != 2 || p.MarginRight.Value != 3 || p.MarginBottom.Value != 4 {
+		t.Fatalf("margins = %+v", p)
+	}
+	if p.Anchor.Value != "ctr" || p.Wrap.Value != "none" || p.AutoFit.Value != "shrink" {
+		t.Fatalf("anchor/wrap/autofit = %+v %+v %+v", p.Anchor, p.Wrap, p.AutoFit)
+	}
+	frag, err := BuildBodyPrFragment("a", BodyProps{
+		MarginLeft: model.NewOptional(model.EMU(1)),
+		Anchor:     model.NewOptional("ctr"),
+		Wrap:       model.NewOptional("none"),
+		AutoFit:    model.NewOptional("shapeToText"),
+	})
+	if err != nil {
+		t.Fatalf("BuildBodyPrFragment: %v", err)
+	}
+	for _, want := range []string{`lIns="1"`, `anchor="ctr"`, `wrap="none"`, `<a:spAutoFit/>`, `</a:bodyPr>`} {
+		if !strings.Contains(frag, want) {
+			t.Errorf("frag missing %q: %s", want, frag)
+		}
+	}
+}
+
+func TestBodyPropsV22ValidationAndPatches(t *testing.T) {
+	doc := idx(t, `<a:bodyPr xmlns:a="`+dd+`"><a:scene3d/><a:extLst/></a:bodyPr>`)
+	bp := doc.Root()
+	// margins + anchor + wrap + autofit insert before scene3d.
+	patches, err := ApplyBodyPropsPatch(doc, bp, "a", BodyProps{
+		MarginLeft:   model.NewOptional(model.EMU(10)),
+		MarginTop:    model.NewOptional(model.EMU(11)),
+		MarginRight:  model.NewOptional(model.EMU(12)),
+		MarginBottom: model.NewOptional(model.EMU(13)),
+		Anchor:       model.NewOptional("ctr"),
+		Wrap:         model.NewOptional("none"),
+		AutoFit:      model.NewOptional("none"),
+	})
+	if err != nil {
+		t.Fatalf("ApplyBodyPropsPatch: %v", err)
+	}
+	if len(patches) < 7 {
+		t.Fatalf("patches = %d, want >=7", len(patches))
+	}
+	// Remove anchor/wrap and autofit.
+	patches, err = ApplyBodyPropsPatch(doc, bp, "a", BodyProps{
+		Anchor:  model.NewOptional(""),
+		Wrap:    model.NewOptional(""),
+		AutoFit: model.NewOptional(""),
+	})
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if len(patches) != 0 {
+		t.Fatalf("remove absent patches = %d", len(patches))
+	}
+	// Existing autofit replaced.
+	doc2 := idx(t, `<a:bodyPr xmlns:a="`+dd+`"><a:noAutofit/></a:bodyPr>`)
+	patches, err = ApplyBodyPropsPatch(doc2, doc2.Root(), "a", BodyProps{AutoFit: model.NewOptional("shrink")})
+	if err != nil || len(patches) != 1 {
+		t.Fatalf("replace autofit: %d %v", len(patches), err)
+	}
+	// Self-closing bodyPr expands.
+	doc3 := idx(t, `<a:bodyPr xmlns:a="`+dd+`"/>`)
+	patches, err = ApplyBodyPropsPatch(doc3, doc3.Root(), "a", BodyProps{AutoFit: model.NewOptional("shapeToText")})
+	if err != nil || len(patches) != 1 {
+		t.Fatalf("self-closing autofit: %d %v", len(patches), err)
+	}
+	// Non-self-closing with no later child appends.
+	doc4 := idx(t, `<a:bodyPr xmlns:a="`+dd+`"></a:bodyPr>`)
+	patches, err = ApplyBodyPropsPatch(doc4, doc4.Root(), "a", BodyProps{AutoFit: model.NewOptional("shrink")})
+	if err != nil || len(patches) != 1 {
+		t.Fatalf("append autofit: %d %v", len(patches), err)
+	}
+	// Validation errors.
+	for _, p := range []BodyProps{
+		{Vertical: model.NewOptional("bogus")},
+		{Anchor: model.NewOptional("bogus")},
+		{Wrap: model.NewOptional("bogus")},
+		{AutoFit: model.NewOptional("bogus")},
+		{MarginTop: model.NewOptional(model.EMU(-1))},
+	} {
+		if _, err := ApplyBodyPropsPatch(doc, bp, "a", p); !errors.Is(err, errs.ErrInvalidArgument) {
+			t.Errorf("validation err = %v for %+v", err, p)
+		}
+	}
+	if _, err := BuildBodyPrFragment("a", BodyProps{Anchor: model.NewOptional("bogus")}); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Errorf("build validation err = %v", err)
+	}
+	if _, err := BuildBodyPrFragment("a", BodyProps{MarginRight: model.NewOptional(model.EMU(-1))}); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Errorf("build margin err = %v", err)
+	}
+}

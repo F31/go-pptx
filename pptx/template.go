@@ -1,6 +1,9 @@
 package pptx
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/F31/go-pptx/v2/internal/ooxmlns"
 	"github.com/F31/go-pptx/v2/internal/opc"
 )
@@ -11,9 +14,9 @@ import (
 // 模板内容全部为本库原创生成的 OOXML 最小骨架，不包含任何第三方模板
 // 素材，随库（Apache-2.0）分发无额外许可义务。
 //
-// 最小集合：presentation + 1 个 slideMaster + 1 个 slideLayout +
+// 默认集合：presentation + 1 个 slideMaster + 4 个标准 slideLayout +
 // 1 个 theme + docProps（core/app），保证首批客户端以普通文件方式打开
-// 不出现修复提示（M1 退出标准；真实客户端冒烟待语料/环境到位）。
+// 不出现修复提示，并支持 python-pptx 风格的“新建页克隆版式占位符”。
 
 // 模板中的命名空间 URI（与 opc 层保持字面一致；opc 不暴露 PresentationML
 // 常量，业务命名空间归根包所有）。
@@ -47,7 +50,10 @@ func minimalTemplateParts() map[opc.PartName][]byte {
 	parts := map[opc.PartName][]byte{
 		"/ppt/presentation.xml":                         []byte(xmlDecl + tplPresentation),
 		"/ppt/slideMasters/slideMaster1.xml":            []byte(xmlDecl + tplSlideMaster),
-		"/ppt/slideLayouts/slideLayout1.xml":            []byte(xmlDecl + tplSlideLayout),
+		"/ppt/slideLayouts/slideLayout1.xml":            []byte(xmlDecl + defaultLayoutXML("Blank")),
+		"/ppt/slideLayouts/slideLayout2.xml":            []byte(xmlDecl + titleSlideLayoutXML()),
+		"/ppt/slideLayouts/slideLayout3.xml":            []byte(xmlDecl + titleAndContentLayoutXML()),
+		"/ppt/slideLayouts/slideLayout4.xml":            []byte(xmlDecl + twoContentLayoutXML()),
 		"/ppt/theme/theme1.xml":                         []byte(xmlDecl + tplTheme),
 		"/docProps/core.xml":                            []byte(xmlDecl + tplCoreProps),
 		"/docProps/app.xml":                             []byte(xmlDecl + tplExtendedProps),
@@ -55,6 +61,9 @@ func minimalTemplateParts() map[opc.PartName][]byte {
 		"/ppt/_rels/presentation.xml.rels":              []byte(xmlDecl + tplPresentationRels),
 		"/ppt/slideMasters/_rels/slideMaster1.xml.rels": []byte(xmlDecl + tplMasterRels),
 		"/ppt/slideLayouts/_rels/slideLayout1.xml.rels": []byte(xmlDecl + tplLayoutRels),
+		"/ppt/slideLayouts/_rels/slideLayout2.xml.rels": []byte(xmlDecl + tplLayoutRels),
+		"/ppt/slideLayouts/_rels/slideLayout3.xml.rels": []byte(xmlDecl + tplLayoutRels),
+		"/ppt/slideLayouts/_rels/slideLayout4.xml.rels": []byte(xmlDecl + tplLayoutRels),
 		"/[Content_Types].xml":                          []byte(xmlDecl + tplContentTypes),
 	}
 	return parts
@@ -73,16 +82,78 @@ const tplSlideMaster = `<p:sldMaster xmlns:a="` + nsDrawingML + `" xmlns:r="` + 
 	`<p:grpSpPr/>` +
 	`</p:spTree></p:cSld>` +
 	`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>` +
-	`<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>` +
+	`<p:sldLayoutIdLst>` +
+	`<p:sldLayoutId id="2147483649" r:id="rId1"/>` +
+	`<p:sldLayoutId id="2147483650" r:id="rId2"/>` +
+	`<p:sldLayoutId id="2147483651" r:id="rId3"/>` +
+	`<p:sldLayoutId id="2147483652" r:id="rId4"/>` +
+	`</p:sldLayoutIdLst>` +
 	`</p:sldMaster>`
 
-const tplSlideLayout = `<p:sldLayout xmlns:a="` + nsDrawingML + `" xmlns:r="` + nsOfficeDocument + `" xmlns:p="` + nsPresentationML + `">` +
-	`<p:cSld name="Blank"><p:spTree>` +
-	`<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
-	`<p:grpSpPr/>` +
-	`</p:spTree></p:cSld>` +
-	`<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>` +
-	`</p:sldLayout>`
+// tplPlaceholder 描述默认版式中的一个占位符形状。
+type tplPlaceholder struct {
+	ID     int
+	Name   string
+	Type   string
+	Idx    uint32
+	HasIdx bool
+	X, Y   int64
+	W, H   int64
+}
+
+func defaultLayoutXML(name string) string {
+	return layoutXML(name, nil)
+}
+
+func titleSlideLayoutXML() string {
+	return layoutXML("Title Slide", []tplPlaceholder{
+		{ID: 2, Name: "Title 1", Type: "ctrTitle", X: 838860, Y: 914400, W: 10616880, H: 1371600},
+		{ID: 3, Name: "Subtitle 2", Type: "subTitle", Idx: 1, HasIdx: true, X: 838860, Y: 2744820, W: 10616880, H: 1371600},
+	})
+}
+
+func titleAndContentLayoutXML() string {
+	return layoutXML("Title and Content", []tplPlaceholder{
+		{ID: 2, Name: "Title 1", Type: "title", X: 838860, Y: 457200, W: 10616880, H: 1141200},
+		{ID: 3, Name: "Content Placeholder 2", Idx: 1, HasIdx: true, X: 838860, Y: 1825920, W: 10616880, H: 4115880},
+	})
+}
+
+func twoContentLayoutXML() string {
+	return layoutXML("Two Content", []tplPlaceholder{
+		{ID: 2, Name: "Title 1", Type: "title", X: 838860, Y: 457200, W: 10616880, H: 1141200},
+		{ID: 3, Name: "Content Placeholder 2", Idx: 1, HasIdx: true, X: 838860, Y: 1825920, W: 5124600, H: 4115880},
+		{ID: 4, Name: "Content Placeholder 3", Idx: 2, HasIdx: true, X: 5486740, Y: 1825920, W: 5124600, H: 4115880},
+	})
+}
+
+func layoutXML(name string, phs []tplPlaceholder) string {
+	var b strings.Builder
+	b.WriteString(`<p:sldLayout xmlns:a="` + nsDrawingML + `" xmlns:r="` + nsOfficeDocument + `" xmlns:p="` + nsPresentationML + `">`)
+	b.WriteString(`<p:cSld name="` + name + `"><p:spTree>`)
+	b.WriteString(`<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`)
+	for _, ph := range phs {
+		b.WriteString(tplPlaceholderXML(ph))
+	}
+	b.WriteString(`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`)
+	return b.String()
+}
+
+func tplPlaceholderXML(p tplPlaceholder) string {
+	phAttrs := ""
+	if p.Type != "" {
+		phAttrs += ` type="` + p.Type + `"`
+	}
+	if p.HasIdx {
+		phAttrs += ` idx="` + fmt.Sprint(p.Idx) + `"`
+	}
+	return `<p:sp><p:nvSpPr><p:cNvPr id="` + fmt.Sprint(p.ID) + `" name="` + p.Name + `"/>` +
+		`<p:cNvSpPr/><p:nvPr><p:ph` + phAttrs + `/></p:nvPr></p:nvSpPr>` +
+		`<p:spPr><a:xfrm><a:off x="` + fmt.Sprint(p.X) + `" y="` + fmt.Sprint(p.Y) + `"/>` +
+		`<a:ext cx="` + fmt.Sprint(p.W) + `" cy="` + fmt.Sprint(p.H) + `"/></a:xfrm>` +
+		`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+		`<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp>`
+}
 
 const tplTheme = `<a:theme xmlns:a="` + nsDrawingML + `" name="go-pptx">` +
 	`<a:themeElements>` +
@@ -149,7 +220,10 @@ const tplPresentationRels = `<Relationships xmlns="` + nsPkgRels + `">` +
 
 const tplMasterRels = `<Relationships xmlns="` + nsPkgRels + `">` +
 	`<Relationship Id="rId1" Type="` + opc.RelSlideLayout + `" Target="../slideLayouts/slideLayout1.xml"/>` +
-	`<Relationship Id="rId2" Type="` + opc.RelTheme + `" Target="../theme/theme1.xml"/>` +
+	`<Relationship Id="rId2" Type="` + opc.RelSlideLayout + `" Target="../slideLayouts/slideLayout2.xml"/>` +
+	`<Relationship Id="rId3" Type="` + opc.RelSlideLayout + `" Target="../slideLayouts/slideLayout3.xml"/>` +
+	`<Relationship Id="rId4" Type="` + opc.RelSlideLayout + `" Target="../slideLayouts/slideLayout4.xml"/>` +
+	`<Relationship Id="rId5" Type="` + opc.RelTheme + `" Target="../theme/theme1.xml"/>` +
 	`</Relationships>`
 
 const tplLayoutRels = `<Relationships xmlns="` + nsPkgRels + `">` +
@@ -162,6 +236,9 @@ const tplContentTypes = `<Types xmlns="` + nsContentTypes + `">` +
 	`<Override PartName="/ppt/presentation.xml" ContentType="` + ctPresentation + `"/>` +
 	`<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="` + ctSlideMaster + `"/>` +
 	`<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="` + ctSlideLayout + `"/>` +
+	`<Override PartName="/ppt/slideLayouts/slideLayout2.xml" ContentType="` + ctSlideLayout + `"/>` +
+	`<Override PartName="/ppt/slideLayouts/slideLayout3.xml" ContentType="` + ctSlideLayout + `"/>` +
+	`<Override PartName="/ppt/slideLayouts/slideLayout4.xml" ContentType="` + ctSlideLayout + `"/>` +
 	`<Override PartName="/ppt/theme/theme1.xml" ContentType="` + ctTheme + `"/>` +
 	`<Override PartName="/docProps/core.xml" ContentType="` + ctCoreProps + `"/>` +
 	`<Override PartName="/docProps/app.xml" ContentType="` + ctExtendedProps + `"/>` +

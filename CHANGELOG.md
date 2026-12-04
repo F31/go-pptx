@@ -7,6 +7,33 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 (`// Stable:` / `// Experimental:` godoc tags). The per-type assignment is maintained in
 `docs/v1.0-freeze-list.md`.
 
+## [Unreleased] - 2026-12-04
+
+v2.2 生成基线：默认标准版式、占位符克隆、创建期尺寸、单事务 Batch 与创建侧富文本。
+纯追加式 API；现有 `AddSlide` / `Add*` 默认行为不变。
+
+### Added
+
+- **默认标准版式**：`New()` 内置 Blank、Title Slide、Title and Content、Two Content 四个版式，带稳定名称与 `p:ph type/idx` 占位符。
+- **`Presentation.AddSlideWithPlaceholders`**（Stable）：克隆版式可编辑占位符，跳过 date/footer/slideNum，保持 z-order 并重新分配 `cNvPr@id`。
+- **`SlideSize` / `Presentation.SlideSize` / `New(WithSlideSize)`**（Stable）：读取或创建期写入 `p:sldSz`；范围 1–56 英寸，非标准比例写 `custom`；已有页面后拒绝改尺寸。
+- **`Slide.NewBatch` / `Batch.AddTextBox` / `Batch.AddAutoShape` / `Batch.AddTable` / `Batch.Commit`**（Stable，首批 Partial）：单事务批量创建，一次 revision，失败零残留；首批不含 Picture/Chart。
+- **`TextBoxSpec.Body`**：支持 `BodyProps` 的 insets / anchor / wrap / autofit；`TextBoxSpecPt` 同步。
+- **`ParagraphSpec` 扩展**：`Runs []RunSpec` 多 Run、对齐、缩进、行距、段前/段后、基础 bullet（none/char/autoNum）。
+- **`RunSpec`、`BatchItemError`** 公共类型；capability manifest 追加 `slide.placeholders` / `slide.size` / `bulk.shape` / `text.authoring`。
+
+### Tests
+
+- 新增 `scripts/gen_generation` 与 `scripts/l3/generation_matrix.sh`：生成基线样本 → PowerPoint/WPS COM 打开+重存+截图 → LibreOffice PDF/PNG。
+- v2.2 三客户端矩阵 12/12 通过（PowerPoint 16.0 / WPS 12.0）；证据见 `docs/client-compat-matrix-v2.2.md`。
+
+### Changed
+
+- `BodyProps` 与 `TextFrame.SetBodyProps` 扩展内边距、锚点、换行与自动适应；原有字段语义不变。
+- `appendSpFragment` 修正默认形状名中 `__SHAPE_ID__` 未被替换的问题（改为替换全部占位符）。
+- 修正 `scripts/l3/run_client.sh` 的 `.l3-output` 相对路径（此前写入 `scripts/.l3-output`，Windows 侧找不到 `_run_job.ps1`）。
+- README / `docs/api-reference.md` / API 金样计数同步为 183 types / 56 Stable sections / 149 Stable methods。
+
 ## [2.1.0] - 2026-10-21
 
 确定性保存（DETER-01a/01c）、Pt 坐标输入（UNIT-01 首批）与表格结构化写入

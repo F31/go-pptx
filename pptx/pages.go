@@ -139,39 +139,52 @@ func (p *Presentation) hasPartCurrent(name opc.PartName) bool {
 // slide id 在 [256, 2147483647] 取最小空闲值；耗尽返回
 // ErrLimitExceeded。返回页面句柄（一次事务提交后有效）。
 func (p *Presentation) AddSlide(layout *LayoutRef) (*Slide, error) {
+	return p.addSlide(layout, false, "Presentation.AddSlide")
+}
+
+// AddSlideWithPlaceholders 与 AddSlide 相同，但会把版式中可克隆的占位符
+// 复制到新页（排除 date/footer/slide number 等 latent 占位符）。克隆
+// 保留 p:ph type/idx 与 z-order，清空占位符正文，并分配新的 cNvPr@id。
+//
+// 这是显式入口；AddSlide 的空白页行为保持不变（ADR-035）。
+func (p *Presentation) AddSlideWithPlaceholders(layout *LayoutRef) (*Slide, error) {
+	return p.addSlide(layout, true, "Presentation.AddSlideWithPlaceholders")
+}
+
+func (p *Presentation) addSlide(layout *LayoutRef, withPlaceholders bool, op string) (*Slide, error) {
 	if p.closed {
-		return nil, Annotate(ErrClosed, "Presentation.AddSlide")
+		return nil, Annotate(ErrClosed, op)
 	}
 	if layout == nil {
 		return nil, &OperationError{
-			Op: "Presentation.AddSlide", Message: "layout is nil", Err: ErrInvalidArgument,
+			Op: op, Message: "layout is nil", Err: ErrInvalidArgument,
 		}
 	}
 	if layout.p != p {
 		return nil, &OperationError{
-			Op: "Presentation.AddSlide", Part: string(layout.part),
+			Op: op, Part: string(layout.part),
 			Message: "layout belongs to another document; use Layouts() of this document",
 			Err:     ErrForeignReference,
 		}
 	}
 	if !p.hasPartCurrent(layout.part) {
 		return nil, &OperationError{
-			Op: "Presentation.AddSlide", Part: string(layout.part),
+			Op: op, Part: string(layout.part),
 			Message: "layout part does not exist", Err: ErrNotFound,
 		}
 	}
 
 	doc, err := p.presentationDoc()
 	if err != nil {
-		return nil, Annotate(err, "Presentation.AddSlide")
+		return nil, Annotate(err, op)
 	}
 	used, err := usedSlideIDs(doc)
 	if err != nil {
-		return nil, Annotate(err, "Presentation.AddSlide")
+		return nil, Annotate(err, op)
 	}
 	id, err := allocSlideID(used)
 	if err != nil {
-		return nil, Annotate(err, "Presentation.AddSlide")
+		return nil, Annotate(err, op)
 	}
 
 	idx := nextPartSeq(p, "/ppt/slides/slide", ".xml")
@@ -179,7 +192,14 @@ func (p *Presentation) AddSlide(layout *LayoutRef) (*Slide, error) {
 	slideRels := relsPart(slide)
 
 	// 1) 构造 slide Part 与自身关系流（ContentType 走 Override 计划）。
-	slideXML := xmlDecl + buildSlideXML()
+	body := ""
+	if withPlaceholders {
+		body, err = p.cloneLayoutPlaceholderFragments(layout.part)
+		if err != nil {
+			return nil, Annotate(err, op)
+		}
+	}
+	slideXML := xmlDecl + buildSlideXMLWithBody(body)
 	relsXMLBody := xmlDecl + `<Relationships xmlns="` + nsPkgRels + `">` +
 		`<Relationship Id="rId1" Type="` + opc.RelSlideLayout + `" Target="../slideLayouts/` + slideName(layout.part) + `"/>` +
 		`</Relationships>`
@@ -211,7 +231,7 @@ func (p *Presentation) AddSlide(layout *LayoutRef) (*Slide, error) {
 		relsPlanOp(p, p.main, updated),
 	)
 	if err := applyMultiPartPlan(p, plan); err != nil {
-		return nil, Annotate(err, "Presentation.AddSlide")
+		return nil, Annotate(err, op)
 	}
 	return &Slide{p: p, id: id, part: slide, rev: p.rev}, nil
 }
@@ -317,14 +337,129 @@ func appendSldIdPatch(doc *xmlstore.XMLDocument, sldIdFrag string) ([]xmlstore.S
 }
 
 // buildSlideXML 生成新建页面主体（空 spTree；占位符由版式继承）。
-func buildSlideXML() string {
+func buildSlideXML() string { return buildSlideXMLWithBody("") }
+
+func buildSlideXMLWithBody(body string) string {
 	return `<p:sld xmlns:a="` + nsDrawingML + `" xmlns:r="` + nsOfficeDocument + `" xmlns:p="` + nsPresentationML + `">` +
 		`<p:cSld><p:spTree>` +
 		`<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
 		`<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>` +
+		body +
 		`</p:spTree></p:cSld>` +
 		`<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>` +
 		`</p:sld>`
+}
+
+// cloneLayoutPlaceholderFragments 从版式 spTree 克隆可编辑占位符形状。
+// 只克隆 p:sp；排除 latent 占位符；正文清空；cNvPr@id 重新分配。
+func (p *Presentation) cloneLayoutPlaceholderFragments(layout opc.PartName) (string, error) {
+	doc, err := p.docOf(layout)
+	if err != nil {
+		return "", err
+	}
+	tree := firstSpTree(doc)
+	if tree == nil {
+		return "", nil
+	}
+	var b strings.Builder
+	for _, cid := range tree.Children {
+		el := doc.Node(cid)
+		if el == nil || el.Namespace != nsPresentationML || el.Local() != "sp" {
+			continue
+		}
+		ph, ok := shapePhKey(doc, el)
+		if !ok || latentPlaceholder(ph.Typ) {
+			continue
+		}
+		id, err := p.allocShapeID()
+		if err != nil {
+			return "", err
+		}
+		frag, err := clonePlaceholderShape(string(doc.Slice(el.Source)), id)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(frag)
+	}
+	return b.String(), nil
+}
+
+// latentPlaceholder 报告占位符类型是否为版式隐式占位符（不应克隆）。
+func latentPlaceholder(typ string) bool {
+	switch typ {
+	case "dt", "ftr", "sldNum":
+		return true
+	}
+	return false
+}
+
+// clonePlaceholderShape 复制一个 p:sp 片段：替换 cNvPr@id 并清空正文。
+func clonePlaceholderShape(frag string, id int64) (string, error) {
+	out, err := replaceCNvPrID(frag, id)
+	if err != nil {
+		return "", err
+	}
+	return clearPlaceholderText(out)
+}
+
+func replaceCNvPrID(frag string, id int64) (string, error) {
+	i := strings.Index(frag, "<p:cNvPr")
+	if i < 0 {
+		return "", &OperationError{Op: "AddSlideWithPlaceholders", Message: "placeholder missing p:cNvPr", Err: ErrMalformedPackage}
+	}
+	j := strings.Index(frag[i:], ` id="`)
+	if j < 0 {
+		return "", &OperationError{Op: "AddSlideWithPlaceholders", Message: "placeholder missing cNvPr@id", Err: ErrMalformedPackage}
+	}
+	start := i + j + len(` id="`)
+	k := strings.Index(frag[start:], `"`)
+	if k < 0 {
+		return "", &OperationError{Op: "AddSlideWithPlaceholders", Message: "placeholder malformed cNvPr@id", Err: ErrMalformedPackage}
+	}
+	end := start + k
+	return frag[:start] + strconv.FormatInt(id, 10) + frag[end:], nil
+}
+
+func clearPlaceholderText(frag string) (string, error) {
+	const wrapperPrefix = `<root xmlns:a="` + nsDrawingML + `" xmlns:r="` + nsOfficeDocument + `" xmlns:p="` + nsPresentationML + `">`
+	const wrapperSuffix = `</root>`
+	doc, err := xmlstore.Index([]byte(wrapperPrefix + frag + wrapperSuffix))
+	if err != nil {
+		return "", err
+	}
+	root := doc.Root()
+	if root == nil {
+		return frag, nil
+	}
+	body := childOfKind(doc, root, nsPresentationML, "txBody", 0)
+	if body == nil {
+		return frag, nil
+	}
+	prefix := body.QName.Prefix
+	if prefix == "" {
+		prefix = "p"
+	}
+	var kept strings.Builder
+	for _, cid := range body.Children {
+		c := doc.Node(cid)
+		if c.Namespace == nsDrawingML && (c.Local() == "bodyPr" || c.Local() == "lstStyle") {
+			kept.Write(doc.Slice(c.Source))
+		}
+	}
+	repl := kept.String() + "<a:p/>"
+	patch := xmlstore.SpanPatch{Start: body.OpenEnd, End: body.CloseStart, Replacement: []byte(repl)}
+	if body.SelfClosing() {
+		repl = "<" + prefix + ":txBody>" + kept.String() + "<a:p/></" + prefix + ":txBody>"
+		patch = xmlstore.SpanPatch{Start: body.Source.Start, End: body.Source.End, Replacement: []byte(repl)}
+	}
+	out, err := xmlstore.ApplyPatches(doc.Original(), []xmlstore.SpanPatch{patch})
+	if err != nil {
+		return "", err
+	}
+	if len(out) < len(wrapperPrefix)+len(wrapperSuffix) {
+		return "", &OperationError{Op: "AddSlideWithPlaceholders", Message: "placeholder clone wrapper truncated", Err: ErrMalformedPackage}
+	}
+	return string(out[len(wrapperPrefix) : len(out)-len(wrapperSuffix)]), nil
 }
 
 // ---------- MoveSlide ----------

@@ -90,7 +90,7 @@ _ = rep // BindReport{...}
 
 | Category | Capabilities |
 |---|---|
-| **Create** | `New()` minimal template; `AddSlide` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddTable` / `AddAudio` / `AddVideo`; `MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
+| **Create** | `New()` with 4 standard layouts; `AddSlide` / `AddSlideWithPlaceholders` / `NewBatch` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddTable` / `AddAudio` / `AddVideo`; `WithSlideSize`; `MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
 | **Text Editing** | Paragraph / Run object model; cross-run literal replacement (3 format strategies, grapheme cluster protection, br/field/link boundary safe); font/color/size patch and reset; text box properties and slidenum/datetime fields |
 | **Images & Media** | PNG/JPEG embedding with 4 fit modes (stretch/Contain/Cover/original); content-hash dedup; MP3/WAV/MP4/WebM pure-Go probing (duration, signature, container brand); audio playback tree and timing plan |
 | **Charts & Tables** | Bar/Line/Pie charts with embedded workbook generation; trendlines/error bars/data labels/axis extensions; rich text tables, cell merging, table style parsing and priority matrix |
@@ -163,7 +163,7 @@ Weighted LCS + shape ID set similarity distinguishes "two revisions of the same 
 │                  github.com/F31/go-pptx/v2/pptx            │
 │  Presentation · Slide · Shape · TextFrame · TableShape  │
 │  ChartShape · PictureShape · AudioShape · VideoShape    │
-│  (166 types · 134 Stable methods · 17 sentinels)        │
+│  (183 types · 149 Stable methods · 17 sentinels)        │
 └────────────────────────┬────────────────────────────────┘
                          │
 ┌────────────────────────┴────────────────────────────────┐
@@ -208,7 +208,7 @@ Weighted LCS + shape ID set similarity distinguishes "two revisions of the same 
 ## Package Structure
 
 ```text
-pptx/                   Public SDK facade (166 types, 134 Stable methods)
+pptx/                   Public SDK facade (183 types, 149 Stable methods)
 internal/
   opc/                  OPC package loading, ZIP index, relationships, content types, atomic save
   xmlstore/             XML scanner, indexed tree, namespace scope, SpanPatch engine
@@ -295,7 +295,7 @@ GOOS=js GOARCH=wasm go build -o wasm/site/check.wasm ./cmd/pptx_check
 | **CI Gate** | `scripts/coverage/gate.sh` enforces per-package thresholds |
 | **Corpus** | 36 real PPTX samples + 3 public LibreOffice gold samples |
 | **L3 Compatibility** | PowerPoint 16.0 + WPS 12.1: 8/8 pass, no repair prompts |
-| **API Surface** | 166 types · 42 Stable sections · 134 methods · 17 sentinels (golden-locked) |
+| **API Surface** | 183 types · 56 Stable sections · 149 methods · 17 sentinels (golden-locked) |
 | **Cross-compile** | `CGO_ENABLED=0` on Linux, `js/wasm`, `wasip1/wasm` |
 | **Static Analysis** | `go vet` + `gofmt` (default + corpus build tags) |
 | **Dependency Direction** | `internal/archlint` enforces R1-R5 rules in CI |
@@ -308,6 +308,7 @@ GOOS=js GOARCH=wasm go build -o wasm/site/check.wasm ./cmd/pptx_check
 |---|---|
 | [API Reference](./docs/api-reference.md) | Generated English API reference (types, methods, constants) |
 | [Architecture Baseline](docs/architecture-current.md) | Current package layout and dependency directions |
+| [Client Compatibility v2.2](docs/client-compat-matrix-v2.2.md) | PowerPoint/WPS/LibreOffice generation-baseline matrix |
 | [Technical Whitepaper](docs/go-pptx-技术白皮书.md) | Technical whitepaper |
 | [ADR Directory](docs/adr/) | Architecture decision records (ADR-014 through ADR-030) |
 | [Release Notes](docs/) | Per-version release notes (`RELEASE-NOTES-*.md`) |

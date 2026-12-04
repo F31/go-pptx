@@ -18,8 +18,9 @@ import (
 type NewOption func(*newOptions)
 
 type newOptions struct {
-	budget   opc.Budget
-	template map[opc.PartName][]byte
+	budget    opc.Budget
+	template  map[opc.PartName][]byte
+	slideSize *SlideSize
 }
 
 // WithNewBudget 覆盖 New 的资源预算（默认：库内 DefaultBudget 初值）。
@@ -28,6 +29,16 @@ type newOptions struct {
 // 该旋钮实际不可用）。
 func WithNewBudget(b Budget) NewOption {
 	return func(o *newOptions) { o.budget = b }
+}
+
+// WithSlideSize 设置新建演示文稿的幻灯片画布尺寸（EMU）。
+// 尺寸须在 914400–51206400 EMU（1–56 英寸）范围内；非法值在 New 返回
+// ErrOutOfRange。已有页面后不支持改尺寸（见 Release Notes）。
+func WithSlideSize(size SlideSize) NewOption {
+	return func(o *newOptions) {
+		s := size
+		o.slideSize = &s
+	}
 }
 
 // WithNewTemplate 追加/替换模板 Part（键为 OPC 风格 "/..." 名）。
