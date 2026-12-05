@@ -27,6 +27,7 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - legend manual layout x=0.65/w=0.3
 - note: PowerPoint drops legend spPr/txPr when manualLayout is present; styles are verified on chart6 without layout
 - secondary axis titles Amount/Rate + Right Cat + 12/9pt Courier/Verdana
+- least-squares freeform on slide 1
 - line+line secondary series Left/Right
 - bar+bar secondary series Left/Right
 - auto-routed connector between group/custom shape

@@ -7,6 +7,12 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 (`// Stable:` / `// Experimental:` godoc tags). The per-type assignment is maintained in
 `docs/v1.0-freeze-list.md`.
 
+## [Unreleased]
+
+### Added
+
+- **`FreeformSpec.LeastSquares`**：打开点序列分段三次贝塞尔最小二乘拟合。
+
 ## [2.4.1] - 2026-12-05
 
 v2.4.0 后的样式、双轴与路由补丁；纯追加式 API，既有语义不变。

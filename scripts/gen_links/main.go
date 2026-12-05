@@ -96,6 +96,12 @@ func run(out string) error {
 	}); err != nil {
 		return err
 	}
+	if _, err := s1.AddFreeform(pptx.FreeformSpec{
+		Points:       []pptx.Point{{X: 3600000, Y: 5200000}, {X: 4000000, Y: 5150000}, {X: 4400000, Y: 5350000}, {X: 4800000, Y: 5150000}, {X: 5200000, Y: 5350000}, {X: 5600000, Y: 5200000}},
+		LeastSquares: true, Text: "least squares",
+	}); err != nil {
+		return err
+	}
 	group, err := s1.AddGroup(pptx.GroupSpec{ShapeIDs: []pptx.ShapeID{g1.ID(), g2.ID()}, Name: "Grouped", AltText: "group sample"})
 	if err != nil {
 		return err

@@ -12,10 +12,12 @@ type FreeformSpec struct {
 	Tension float64
 	// SimplifyTolerance >0 时写路径前用 RDP 简化点序列（EMU）。
 	SimplifyTolerance EMU
-	Name              string
-	Text              string
-	AltText           string
-	IsDecorative      bool
+	// LeastSquares 对打开点序列做分段三次贝塞尔最小二乘拟合；优先于 Smooth。
+	LeastSquares bool
+	Name         string
+	Text         string
+	AltText      string
+	IsDecorative bool
 }
 
 // AddFreeform 把页面坐标点序列写成自定义几何折线形状。
@@ -50,6 +52,9 @@ func (s *Slide) AddFreeform(spec FreeformSpec) (*AutoShape, error) {
 	if spec.SimplifyTolerance < 0 {
 		return nil, &OperationError{Op: op, Message: "simplify tolerance must be >= 0", Err: ErrInvalidArgument}
 	}
+	if spec.LeastSquares && spec.Close {
+		return nil, &OperationError{Op: op, Message: "LeastSquares does not support Close", Err: ErrInvalidArgument}
+	}
 	local := make([]Point, len(spec.Points))
 	for i, p := range spec.Points {
 		local[i] = Point{X: p.X - minX, Y: p.Y - minY}
@@ -58,7 +63,9 @@ func (s *Slide) AddFreeform(spec FreeformSpec) (*AutoShape, error) {
 		local = simplifyPoints(local, float64(spec.SimplifyTolerance))
 	}
 	var cmds []PathCommand
-	if spec.Smooth {
+	if spec.LeastSquares {
+		cmds = leastSquaresCommands(local)
+	} else if spec.Smooth {
 		cmds = smoothCommands(local, spec.Close, spec.Tension)
 	} else {
 		cmds = make([]PathCommand, 0, len(local)+1)
@@ -80,6 +87,83 @@ func (s *Slide) AddFreeform(spec FreeformSpec) (*AutoShape, error) {
 		Text:    spec.Text,
 		AltText: spec.AltText, IsDecorative: spec.IsDecorative,
 	})
+}
+
+func leastSquaresCommands(points []Point) []PathCommand {
+	n := len(points)
+	cmds := []PathCommand{{Kind: "moveTo", Points: []Point{points[0]}}}
+	for start := 0; start < n-1; {
+		end := start + 3
+		if end > n-1 {
+			end = n - 1
+		}
+		if end-start < 2 {
+			cmds = append(cmds, PathCommand{Kind: "lnTo", Points: []Point{points[end]}})
+		} else if c1, c2, ok := fitCubic(points[start : end+1]); ok {
+			cmds = append(cmds, PathCommand{Kind: "cubicBezTo", Points: []Point{c1, c2, points[end]}})
+		} else {
+			p0 := points[maxInt(start-1, 0)]
+			p1 := points[start]
+			p2 := points[end]
+			p3 := points[minInt(end+1, n-1)]
+			c1, c2 := catmullRomControls(p0, p1, p2, p3, 0)
+			cmds = append(cmds, PathCommand{Kind: "cubicBezTo", Points: []Point{c1, c2, p2}})
+		}
+		start = end
+	}
+	return cmds
+}
+
+func fitCubic(points []Point) (Point, Point, bool) {
+	n := len(points)
+	if n < 3 {
+		return Point{}, Point{}, false
+	}
+	ts := make([]float64, n)
+	var total float64
+	for i := 1; i < n; i++ {
+		total += math.Hypot(float64(points[i].X-points[i-1].X), float64(points[i].Y-points[i-1].Y))
+		ts[i] = total
+	}
+	if total == 0 {
+		return Point{}, Point{}, false
+	}
+	for i := 1; i < n; i++ {
+		ts[i] /= total
+	}
+	p0, p3 := points[0], points[n-1]
+	var a11, a12, a22, bx1, bx2, by1, by2 float64
+	for i := 1; i < n-1; i++ {
+		t := ts[i]
+		mt := 1 - t
+		b0 := mt * mt * mt
+		b1 := 3 * mt * mt * t
+		b2 := 3 * mt * t * t
+		b3 := t * t * t
+		rx := float64(points[i].X) - (b0*float64(p0.X) + b3*float64(p3.X))
+		ry := float64(points[i].Y) - (b0*float64(p0.Y) + b3*float64(p3.Y))
+		a11 += b1 * b1
+		a12 += b1 * b2
+		a22 += b2 * b2
+		bx1 += b1 * rx
+		bx2 += b2 * rx
+		by1 += b1 * ry
+		by2 += b2 * ry
+	}
+	det := a11*a22 - a12*a12
+	if math.Abs(det) < 1e-12 {
+		return Point{}, Point{}, false
+	}
+	x1 := (bx1*a22 - bx2*a12) / det
+	x2 := (a11*bx2 - a12*bx1) / det
+	y1 := (by1*a22 - by2*a12) / det
+	y2 := (a11*by2 - a12*by1) / det
+	if math.IsNaN(x1) || math.IsInf(x1, 0) || math.IsNaN(x2) || math.IsInf(x2, 0) ||
+		math.IsNaN(y1) || math.IsInf(y1, 0) || math.IsNaN(y2) || math.IsInf(y2, 0) {
+		return Point{}, Point{}, false
+	}
+	return Point{X: EMU(math.Round(x1)), Y: EMU(math.Round(y1))},
+		Point{X: EMU(math.Round(x2)), Y: EMU(math.Round(y2))}, true
 }
 
 func smoothCommands(points []Point, closed bool, tension float64) []PathCommand {

@@ -161,3 +161,42 @@ func TestAddFreeform_Simplify(t *testing.T) {
 		t.Fatalf("invalid tolerance left residue")
 	}
 }
+
+func TestAddFreeform_LeastSquares(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	pts := []Point{{X: 0, Y: 0}, {X: 1000000, Y: 100000}, {X: 2000000, Y: 300000}, {X: 3000000, Y: 500000}, {X: 4000000, Y: 300000}, {X: 5000000, Y: 100000}, {X: 6000000, Y: 0}}
+	shape, err := s.AddFreeform(FreeformSpec{Points: pts, LeastSquares: true})
+	if err != nil {
+		t.Fatalf("AddFreeform least squares: %v", err)
+	}
+	geom, _, err := shape.Geometry()
+	if err != nil || len(geom.Paths) != 1 {
+		t.Fatalf("Geometry = %+v, %v", geom, err)
+	}
+	cmds := geom.Paths[0].Commands
+	if len(cmds) != 3 || cmds[0].Kind != "moveTo" || cmds[1].Kind != "cubicBezTo" || cmds[2].Kind != "cubicBezTo" {
+		t.Fatalf("commands = %+v", cmds)
+	}
+	if cmds[1].Points[2] != (Point{X: 3000000, Y: 500000}) || cmds[2].Points[2] != (Point{X: 6000000, Y: 0}) {
+		t.Fatalf("segment endpoints = %+v / %+v", cmds[1].Points[2], cmds[2].Points[2])
+	}
+}
+
+func TestAddFreeform_LeastSquaresRejectsClose(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	before, _ := PartBytes(p, PartName(s.PartName()))
+	rev := p.Revision()
+	_, err := s.AddFreeform(FreeformSpec{
+		Points:       []Point{{X: 0, Y: 0}, {X: 1000000, Y: 100000}, {X: 2000000, Y: 0}, {X: 3000000, Y: 100000}},
+		LeastSquares: true, Close: true,
+	})
+	if !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("close err = %v", err)
+	}
+	after, _ := PartBytes(p, PartName(s.PartName()))
+	if string(before) != string(after) || rev != p.Revision() {
+		t.Fatal("rejected least-squares close left residue")
+	}
+}

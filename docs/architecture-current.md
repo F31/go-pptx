@@ -517,3 +517,8 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartSpec/ChartData.TitleRuns`：主图表标题富文本。
 - 决策见 `docs/adr/ADR-080-chart-title-runs.md`。
+
+## Update 2026-12-05: v2.4.2 Freeform Least Squares
+
+- `FreeformSpec.LeastSquares`：打开点序列分段三次贝塞尔最小二乘拟合。
+- 决策见 `docs/adr/ADR-081-freeform-least-squares.md`。
