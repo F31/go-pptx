@@ -31,6 +31,8 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - table with built-in style ID + both diagonal borders
 - site-anchored connector (rect top -> rect left)
 - outer shadow on linked roundRect
+- glow on picture, soft edge on text box, reflection on custGeom
+- note: PowerPoint may drop glow when combined with outerShdw in one effectLst
 - guide formula eval (unit/golden check)
 - line+line secondary series Left/Right
 - bar+bar secondary series Left/Right

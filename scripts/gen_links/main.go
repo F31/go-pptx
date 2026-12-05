@@ -79,6 +79,9 @@ func run(out string) error {
 	if err := runs[0].SetLink(pptx.LinkSpec{SlideID: s2.ID(), Tooltip: "internal link"}); err != nil {
 		return err
 	}
+	if err := box.SetSoftEdge(pptx.SoftEdgeSpec{Radius: 20000}); err != nil {
+		return err
+	}
 	g1, err := s1.AddAutoShape(pptx.AutoShapeSpec{X: 300000, Y: 3400000, Width: 700000, Height: 500000, Geometry: "rect", Text: "g1"})
 	if err != nil {
 		return err
@@ -152,6 +155,13 @@ func run(out string) error {
 	if err != nil {
 		return err
 	}
+	if err := custom.SetReflection(pptx.ReflectionSpec{
+		BlurRadius: 10000, StartOpacity: pptx.NewOptional(0.4), EndOpacity: pptx.NewOptional(0.1),
+		StartPosition: pptx.NewOptional(0.2), EndPosition: pptx.NewOptional(0.9),
+		Direction: 5400000, FadeDirection: 5400000, Align: "b", RotWithShape: pptx.NewOptional(false),
+	}); err != nil {
+		return err
+	}
 	if _, err := s1.AddConnector(pptx.ConnectorSpec{
 		AutoRoute: true, Geometry: "straightConnector1",
 		StartShapeID: group.ID(), StartSite: 0, EndShapeID: custom.ID(), EndSite: 0,
@@ -169,6 +179,9 @@ func run(out string) error {
 		return err
 	}
 	if err := pic.SetTransparency(35); err != nil {
+		return err
+	}
+	if err := pic.SetGlow(pptx.GlowSpec{Radius: 30000, Color: pptx.ColorSpec{Scheme: "accent1"}, Alpha: pptx.NewOptional(0.5)}); err != nil {
 		return err
 	}
 	if err := pic.SetCropGeometry([]pptx.GeomPath{{Commands: []pptx.PathCommand{

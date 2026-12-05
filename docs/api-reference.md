@@ -8,7 +8,7 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 211 |
+| Exported types | 214 |
 | Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
@@ -586,6 +586,12 @@ Kind: `type`
 
 Kind: interface
 
+### `GlowSpec`
+
+Kind: struct
+
+**Stability:** Stable
+
 ### `GradientFill`
 
 Kind: `type`
@@ -983,6 +989,12 @@ Kind: struct
 - `func (Rect) Contains(p Point) bool`
 - `func (Rect) Right() EMU`
 
+### `ReflectionSpec`
+
+Kind: struct
+
+**Stability:** Stable
+
 ### `ReplaceHit`
 
 Kind: struct
@@ -1169,6 +1181,12 @@ Kind: `type`
 ### `SlideSize`
 
 Kind: struct
+
+### `SoftEdgeSpec`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `Spacing`
 

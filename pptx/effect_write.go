@@ -26,11 +26,89 @@ type ShadowSpec struct {
 
 // SetShadow 设置外阴影；保留 effectLst 内其它效果。
 func (s *shapeNode) SetShadow(spec ShadowSpec) error {
-	const op = "shape.SetShadow"
 	frag, err := shadowXML(spec)
 	if err != nil {
-		return Annotate(err, op)
+		return Annotate(err, "shape.SetShadow")
 	}
+	return Annotate(s.setEffect("outerShdw", frag), "shape.SetShadow")
+}
+
+// ClearShadow 删除外阴影；保留 effectLst 内其它效果。
+func (s *shapeNode) ClearShadow() error {
+	return Annotate(s.clearEffect("outerShdw"), "shape.ClearShadow")
+}
+
+// Stable: GlowSpec 描述 a:glow 写侧参数。
+type GlowSpec struct {
+	// Radius 是发光半径（EMU，>=0）。
+	Radius EMU
+	Color  ColorSpec
+	Alpha  Optional[float64]
+}
+
+// SetGlow 设置发光；保留 effectLst 内其它效果。
+func (s *shapeNode) SetGlow(spec GlowSpec) error {
+	frag, err := glowXML(spec)
+	if err != nil {
+		return Annotate(err, "shape.SetGlow")
+	}
+	return Annotate(s.setEffect("glow", frag), "shape.SetGlow")
+}
+
+// ClearGlow 删除发光；保留 effectLst 内其它效果。
+func (s *shapeNode) ClearGlow() error {
+	return Annotate(s.clearEffect("glow"), "shape.ClearGlow")
+}
+
+// Stable: SoftEdgeSpec 描述 a:softEdge 写侧参数。
+type SoftEdgeSpec struct {
+	// Radius 是柔边半径（EMU，>=0）。
+	Radius EMU
+}
+
+// SetSoftEdge 设置柔边；保留 effectLst 内其它效果。
+func (s *shapeNode) SetSoftEdge(spec SoftEdgeSpec) error {
+	frag, err := softEdgeXML(spec)
+	if err != nil {
+		return Annotate(err, "shape.SetSoftEdge")
+	}
+	return Annotate(s.setEffect("softEdge", frag), "shape.SetSoftEdge")
+}
+
+// ClearSoftEdge 删除柔边；保留 effectLst 内其它效果。
+func (s *shapeNode) ClearSoftEdge() error {
+	return Annotate(s.clearEffect("softEdge"), "shape.ClearSoftEdge")
+}
+
+// Stable: ReflectionSpec 描述 a:reflection 写侧参数。
+type ReflectionSpec struct {
+	BlurRadius    EMU
+	StartOpacity  Optional[float64]
+	StartPosition Optional[float64]
+	EndOpacity    Optional[float64]
+	EndPosition   Optional[float64]
+	Direction     int64
+	FadeDirection int64
+	Align         string
+	RotWithShape  Optional[bool]
+}
+
+// SetReflection 设置倒影；保留 effectLst 内其它效果。
+func (s *shapeNode) SetReflection(spec ReflectionSpec) error {
+	frag, err := reflectionXML(spec)
+	if err != nil {
+		return Annotate(err, "shape.SetReflection")
+	}
+	return Annotate(s.setEffect("reflection", frag), "shape.SetReflection")
+}
+
+// ClearReflection 删除倒影；保留 effectLst 内其它效果。
+func (s *shapeNode) ClearReflection() error {
+	return Annotate(s.clearEffect("reflection"), "shape.ClearReflection")
+}
+
+func (s *shapeNode) setEffect(local, frag string) error {
+	const op = "shape.SetEffect"
 	doc, el, err := s.locate()
 	if err != nil {
 		return Annotate(err, op)
@@ -61,7 +139,7 @@ func (s *shapeNode) SetShadow(spec ShadowSpec) error {
 		b.WriteString(`<a:effectLst>`)
 		for _, cid := range lst.Children {
 			c := doc.Node(cid)
-			if c.Namespace == nsDrawingML && c.Local() == "outerShdw" {
+			if c.Namespace == nsDrawingML && c.Local() == local {
 				continue
 			}
 			b.WriteString(string(doc.Original()[c.Source.Start:c.Source.End]))
@@ -96,15 +174,11 @@ func (s *shapeNode) SetShadow(spec ShadowSpec) error {
 	if err != nil {
 		return Annotate(mapXMLError(err), op)
 	}
-	if err := applySinglePartPatch(s.p, s.part, out); err != nil {
-		return Annotate(err, op)
-	}
-	return nil
+	return Annotate(applySinglePartPatch(s.p, s.part, out), op)
 }
 
-// ClearShadow 删除外阴影；保留 effectLst 内其它效果。
-func (s *shapeNode) ClearShadow() error {
-	const op = "shape.ClearShadow"
+func (s *shapeNode) clearEffect(local string) error {
+	const op = "shape.ClearEffect"
 	doc, el, err := s.locate()
 	if err != nil {
 		return Annotate(err, op)
@@ -120,7 +194,7 @@ func (s *shapeNode) ClearShadow() error {
 		}
 		for _, sid := range c.Children {
 			sd := doc.Node(sid)
-			if sd.Namespace == nsDrawingML && sd.Local() == "outerShdw" {
+			if sd.Namespace == nsDrawingML && sd.Local() == local {
 				p := textutil.RemoveElementPatch(doc, sd)
 				out, err := xmlstore.ApplyPatches(doc.Original(), []xmlstore.SpanPatch{p})
 				if err != nil {
@@ -165,6 +239,76 @@ func shadowXML(spec ShadowSpec) (string, error) {
 		return "", err
 	}
 	return `<a:outerShdw` + attrs + `>` + inner + `</a:outerShdw>`, nil
+}
+
+func glowXML(spec GlowSpec) (string, error) {
+	if spec.Radius < 0 {
+		return "", &OperationError{Op: "GlowSpec", Message: "radius must be >= 0", Err: ErrInvalidArgument}
+	}
+	if spec.Alpha.Set && (spec.Alpha.Value < 0 || spec.Alpha.Value > 1) {
+		return "", &OperationError{Op: "GlowSpec", Message: "alpha must be in [0,1]", Err: ErrInvalidArgument}
+	}
+	inner, err := colorChildXML(spec.Color, spec.Alpha)
+	if err != nil {
+		return "", err
+	}
+	return `<a:glow rad="` + intString64(int64(spec.Radius)) + `">` + inner + `</a:glow>`, nil
+}
+
+func softEdgeXML(spec SoftEdgeSpec) (string, error) {
+	if spec.Radius < 0 {
+		return "", &OperationError{Op: "SoftEdgeSpec", Message: "radius must be >= 0", Err: ErrInvalidArgument}
+	}
+	return `<a:softEdge rad="` + intString64(int64(spec.Radius)) + `"/>`, nil
+}
+
+func reflectionXML(spec ReflectionSpec) (string, error) {
+	if spec.BlurRadius < 0 {
+		return "", &OperationError{Op: "ReflectionSpec", Message: "blur radius must be >= 0", Err: ErrInvalidArgument}
+	}
+	if spec.Align != "" {
+		switch spec.Align {
+		case "tl", "t", "tr", "l", "ctr", "r", "bl", "b", "br":
+		default:
+			return "", &OperationError{Op: "ReflectionSpec", Message: "invalid align " + strconv.Quote(spec.Align), Err: ErrInvalidArgument}
+		}
+	}
+	attrs := ""
+	if spec.BlurRadius > 0 {
+		attrs += ` blurRad="` + intString64(int64(spec.BlurRadius)) + `"`
+	}
+	for _, f := range []struct {
+		name string
+		v    Optional[float64]
+	}{{"stA", spec.StartOpacity}, {"stPos", spec.StartPosition}, {"endA", spec.EndOpacity}, {"endPos", spec.EndPosition}} {
+		if !f.v.Set {
+			continue
+		}
+		if f.v.Value < 0 || f.v.Value > 1 {
+			return "", &OperationError{Op: "ReflectionSpec", Message: f.name + " must be in [0,1]", Err: ErrInvalidArgument}
+		}
+		attrs += ` ` + f.name + `="` + strconv.Itoa(int(f.v.Value*100000+0.5)) + `"`
+	}
+	if spec.Direction != 0 {
+		attrs += ` dir="` + strconv.FormatInt(spec.Direction, 10) + `"`
+	}
+	if spec.FadeDirection != 0 {
+		attrs += ` fadeDir="` + strconv.FormatInt(spec.FadeDirection, 10) + `"`
+	}
+	if spec.Align != "" {
+		attrs += ` algn="` + spec.Align + `"`
+	}
+	if spec.RotWithShape.Set {
+		attrs += ` rotWithShape="` + boolInt(spec.RotWithShape.Value) + `"`
+	}
+	return `<a:reflection` + attrs + `/>`, nil
+}
+
+func boolInt(v bool) string {
+	if v {
+		return "1"
+	}
+	return "0"
 }
 
 func colorChildXML(c ColorSpec, alpha Optional[float64]) (string, error) {

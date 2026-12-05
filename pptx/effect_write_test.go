@@ -114,3 +114,92 @@ func TestSetShadow_UnsupportedGraphicFrame(t *testing.T) {
 		t.Fatalf("table shadow err = %v", err)
 	}
 }
+
+func TestSetGlowSoftEdgeReflection(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	sh, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000, Height: 1000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape: %v", err)
+	}
+	if err := sh.SetGlow(GlowSpec{Radius: 30000, Color: ColorSpec{Scheme: "accent1"}, Alpha: NewOptional(0.5)}); err != nil {
+		t.Fatalf("SetGlow: %v", err)
+	}
+	if err := sh.SetSoftEdge(SoftEdgeSpec{Radius: 20000}); err != nil {
+		t.Fatalf("SetSoftEdge: %v", err)
+	}
+	if err := sh.SetReflection(ReflectionSpec{
+		BlurRadius: 10000, StartOpacity: NewOptional(0.4), EndOpacity: NewOptional(0.1),
+		StartPosition: NewOptional(0.2), EndPosition: NewOptional(0.9),
+		Direction: 5400000, FadeDirection: 10800000, Align: "b", RotWithShape: NewOptional(false),
+	}); err != nil {
+		t.Fatalf("SetReflection: %v", err)
+	}
+	raw, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	xml := string(raw)
+	for _, want := range []string{
+		`<a:glow rad="30000"><a:schemeClr val="accent1"><a:alpha val="50000"/></a:schemeClr></a:glow>`,
+		`<a:softEdge rad="20000"/>`,
+		`<a:reflection blurRad="10000" stA="40000" stPos="20000" endA="10000" endPos="90000" dir="5400000" fadeDir="10800000" algn="b" rotWithShape="0"/>`,
+	} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("XML missing %q: %s", want, xml)
+		}
+	}
+	e, _, err := sh.Effects()
+	if err != nil || len(e.Effects) != 3 {
+		t.Fatalf("effects = %+v, %v", e.Effects, err)
+	}
+	if e.Effects[0].Kind != EffectGlow || e.Effects[0].StandardDeviation != 30000 || e.Effects[0].Color.Spec.Scheme != "accent1" {
+		t.Fatalf("glow = %+v", e.Effects[0])
+	}
+	if e.Effects[1].Kind != EffectSoftEdge || e.Effects[1].StandardDeviation != 20000 {
+		t.Fatalf("softEdge = %+v", e.Effects[1])
+	}
+	r := e.Effects[2]
+	if r.Kind != EffectReflection || r.StandardDeviation != 10000 || r.StartOpacity != 0.4 ||
+		r.EndOpacity != 0.1 || r.Direction != 5400000 || r.FadeDirection != 10800000 {
+		t.Fatalf("reflection = %+v", r)
+	}
+	if err := sh.ClearGlow(); err != nil {
+		t.Fatalf("ClearGlow: %v", err)
+	}
+	if err := sh.ClearSoftEdge(); err != nil {
+		t.Fatalf("ClearSoftEdge: %v", err)
+	}
+	if err := sh.ClearReflection(); err != nil {
+		t.Fatalf("ClearReflection: %v", err)
+	}
+	e, _, err = sh.Effects()
+	if err != nil || len(e.Effects) != 0 {
+		t.Fatalf("effects after clear = %+v, %v", e.Effects, err)
+	}
+}
+
+func TestSetEffects_RejectsInvalid(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	sh, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000, Height: 1000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape: %v", err)
+	}
+	before, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	rev := p.Revision()
+	for _, f := range []func() error{
+		func() error { return sh.SetGlow(GlowSpec{Radius: -1}) },
+		func() error { return sh.SetGlow(GlowSpec{Alpha: NewOptional(2.0)}) },
+		func() error { return sh.SetGlow(GlowSpec{Color: ColorSpec{RGB: "BAD"}}) },
+		func() error { return sh.SetSoftEdge(SoftEdgeSpec{Radius: -1}) },
+		func() error { return sh.SetReflection(ReflectionSpec{BlurRadius: -1}) },
+		func() error { return sh.SetReflection(ReflectionSpec{Align: "middle"}) },
+		func() error { return sh.SetReflection(ReflectionSpec{StartOpacity: NewOptional(1.5)}) },
+	} {
+		if err := f(); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	after, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	if string(before) != string(after) || rev != p.Revision() {
+		t.Fatal("invalid effect left residue")
+	}
+}
