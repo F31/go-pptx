@@ -157,3 +157,112 @@ func TestBatch_ThousandUniqueIDsAndNames(t *testing.T) {
 		}
 	}
 }
+
+func TestBatch_PictureAndChartAtomic(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	b, err := s.NewBatch()
+	if err != nil {
+		t.Fatalf("NewBatch: %v", err)
+	}
+	id1, err := b.AddTextBox(TextBoxSpec{X: 0, Y: 0, Width: 1000000, Height: 500000, Text: "one"})
+	if err != nil {
+		t.Fatalf("AddTextBox: %v", err)
+	}
+	id2, err := b.AddPicture(context.Background(), BytesMedia(testPNG(10, 5, 0), "image/png"), PictureSpec{
+		X: 0, Y: 600000, Width: 200000, Height: 100000, Fit: FitStretch,
+	})
+	if err != nil {
+		t.Fatalf("AddPicture: %v", err)
+	}
+	id3, err := b.AddChart(context.Background(), chartSpecFixture())
+	if err != nil {
+		t.Fatalf("AddChart: %v", err)
+	}
+	if err := b.Commit(); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+	shapes, err := s.Shapes()
+	if err != nil || len(shapes) != 3 {
+		t.Fatalf("shapes = %d, %v", len(shapes), err)
+	}
+	if shapes[0].ID() != id1 || shapes[1].ID() != id2 || shapes[2].ID() != id3 {
+		t.Fatalf("ids = %d/%d/%d", shapes[0].ID(), shapes[1].ID(), shapes[2].ID())
+	}
+	if shapes[1].Kind() != ShapePicture || shapes[2].Kind() != ShapeChart {
+		t.Fatalf("kinds = %s/%s", shapes[1].Kind(), shapes[2].Kind())
+	}
+	if n := len(mediaParts(p)); n != 1 {
+		t.Fatalf("media parts = %d", n)
+	}
+	rels, _, _ := p.relsOf(s.part)
+	seenImage, seenChart := false, false
+	for _, r := range rels {
+		if r.Type == relImage {
+			seenImage = true
+		}
+		if r.Type == relChart {
+			seenChart = true
+		}
+	}
+	if !seenImage || !seenChart {
+		t.Fatalf("slide rels missing image/chart")
+	}
+}
+
+func TestBatch_InvalidPictureOrChartLeavesNoResidue(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	rev := p.Revision()
+	b, _ := s.NewBatch()
+	if _, err := b.AddPicture(context.Background(), BytesMedia([]byte("junk"), ""), PictureSpec{}); !errors.Is(err, ErrUnsupportedFormat) {
+		// junk is actually unsupported format; AddPicture reads before spec check.
+		t.Fatalf("bad picture err = %v", err)
+	}
+	if err := b.Commit(); !errors.Is(err, ErrUnsupportedFormat) {
+		t.Fatalf("Commit err = %v", err)
+	}
+	if p.Revision() != rev || len(mediaParts(p)) != 0 {
+		t.Fatalf("revision/media changed: %d, %v", p.Revision(), mediaParts(p))
+	}
+
+	b2, _ := s.NewBatch()
+	if _, err := b2.AddChart(context.Background(), ChartSpec{Type: ChartBar, Width: 100000, Height: 100000}); err == nil {
+		t.Fatal("empty chart should fail")
+	}
+	if err := b2.Commit(); err == nil {
+		t.Fatal("Commit should preserve Add error")
+	}
+	if p.hasPartCurrent("/ppt/charts/chart1.xml") {
+		t.Fatal("chart part residue")
+	}
+}
+
+func BenchmarkBatchAddPictureChart(b *testing.B) {
+	png := testPNG(16, 16, 0)
+	for i := 0; i < b.N; i++ {
+		p, err := New()
+		if err != nil {
+			b.Fatal(err)
+		}
+		layouts, _ := p.Layouts()
+		s, err := p.AddSlide(layouts[0])
+		if err != nil {
+			b.Fatal(err)
+		}
+		batch, err := s.NewBatch()
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := batch.AddPicture(context.Background(), BytesMedia(png, "image/png"), PictureSpec{X: 0, Y: 0, Width: 100000, Height: 100000, Fit: FitStretch}); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := batch.AddChart(context.Background(), chartSpecFixture()); err != nil {
+			b.Fatal(err)
+		}
+		if err := batch.Commit(); err != nil {
+			b.Fatal(err)
+		}
+		p.Close()
+	}
+}

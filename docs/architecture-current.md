@@ -256,3 +256,179 @@ v2.2 在公共门面 `pptx/` 增加生成基线，未改变既有分层与事务
 
 上述改动仍遵循 ADR-002/013 的单一写路径：`editplan` 单事务、未修改 Part 字节保留、
 revision 递增与解析缓存失效语义不变。新增决策见 `docs/adr/ADR-035-generation-baseline.md`。
+
+## Update 2026-12-04: v2.3 Visual Write
+
+v2.3 在 v2.2 生成基线上追加视觉写入，不改变 editplan 单一写路径：
+
+- `pptx/visual_fill.go`：`FillSpec`/`LineSpec` 与 `Shape.SetFill/SetLine`；solid/linear/path gradient、alpha、dash/cap/join/arrows。
+- `pptx/background.go` + `pptx/master.go`：`Slide/LayoutRef/MasterRef.SetBackground`、`MasterRef` 句柄与继承读取。
+- `pptx/media_svg.go` + `pptx/media_picture.go`：`PictureSpec.Crop`、格式矩阵扩展、SVG + PNG fallback。
+- `pptx/theme_write.go` + `pptx/layout_write.go`：`Theme().SetFonts/SetColors`、`MasterRef.AddLayout`、`RemoveUnusedLayouts`。
+- `pptx/batch.go`：`Batch.AddPicture/AddChart` 纳入同一 `MultiPartPlan`，一次 revision、失败零残留。
+- `internal/document/media`：GIF/BMP/TIFF/EMF/WMF 头部探测；`internal/document/geometry` 修复真实 OOXML 直接 `spPr` 填充读取（兼容旧 `a:fill` 夹具）。
+
+## Update 2026-12-04: v2.4 Links & Custom Geometry
+
+v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何，仍走同一事务路径：
+
+- `pptx/hyperlink.go`：`LinkSpec` + `AutoShape/PictureShape/TextRun.SetLink/Link`；外部 URL 白名单与内部 `pplinksldjump`，slide rels 复用/分配。
+- `pptx/custom_shape.go`：`CustomShapeSpec` + `Slide.AddCustomShape`；复用 `GeomPath`/`PathCommand` 写 `a:custGeom`。
+- `pptx/create.go`：`buildSpFragmentWithGeom` 抽出几何片段注入点，既有 `AddTextBox/AddAutoShape` 字节不变。
+- `pptx/capability.go`：追加 `link.write` / `geometry.custom`。
+- 决策与限制见 `docs/adr/ADR-037-links-and-custom-geometry.md`。
+
+## Update 2026-12-04: v2.4 Grouping
+
+- `pptx/group_write.go`：`GroupSpec` + `Slide.AddGroup` 把既有顶层形状原字节包进 `p:grpSp`，组变换用恒等映射；`GroupShape.Ungroup` 原位还原。
+- 仅组合/解散，不含连接符/freeform；组合后子形状旧句柄失效。
+- 决策见 `docs/adr/ADR-038-grouping.md`。
+
+## Update 2026-12-04: v2.4 Connectors
+
+- `pptx/connector_write.go`：`ConnectorSpec` + `Slide.AddConnector` 写 `p:cxnSp`，复用 `LineSpec`，返回 `OpaqueShape`（`ShapeConnector`）。
+- 不写 `stCxn`/`endCxn` 端点绑定；不做 freeform。
+- 决策见 `docs/adr/ADR-039-connectors.md`。
+
+## Update 2026-12-04: v2.4 Picture Geometry
+
+- `pptx/picture_geometry.go`：`PictureShape.SetCropGeometry(paths)` 写 `p:pic/p:spPr/a:custGeom`；空路径重置 `rect`。
+- 复用 `buildCustGeom` 与图片 `a:xfrm` 尺寸；不生成 alpha mask。
+- 决策见 `docs/adr/ADR-040-picture-geometry.md`。
+
+## Update 2026-12-04: v2.4 Connector Binding
+
+- `ConnectorSpec` 追加 `StartShapeID/StartSite`、`EndShapeID/EndSite`。
+- `AddConnector` 校验顶层目标形状并写 `p:cNvCxnSpPr/a:stCxn` / `a:endCxn`；不做路由重算。
+- 决策见 `docs/adr/ADR-041-connector-binding.md`。
+
+## Update 2026-12-04: v2.4 CustGeom arc/guides
+
+- `internal/document/geometry`：`PathCommand` 新增 arcTo 的 `WR/HR/StartAngle/SwingAngle` 并解析。
+- `pptx/custom_shape.go`：`CustomShapeSpec.Guides` 写 `a:gdLst`；arcTo 写 `a:arcTo`；新增 `MaxCustomGuides`。
+- 不做公式求值；决策见 `docs/adr/ADR-042-custom-arc-guides.md`。
+
+## Update 2026-12-04: v2.4 Doughnut Chart
+
+- `internal/chart/types.go`：追加 `ChartDoughnut`（String=doughnut，PlotElement=doughnutChart）。
+- `internal/chart/build.go`：构建 `<c:doughnutChart>` + `holeSize=50`，不写轴。
+- `internal/chart/parse.go` / `canonical.go` / `frag.go`：识别/校验 doughnut。
+- 决策见 `docs/adr/ADR-043-chart-doughnut.md`。
+
+## Update 2026-12-04: v2.4 Area/Radar Charts
+
+- `internal/chart/types.go`：追加 `ChartArea` / `ChartRadar`。
+- `internal/chart/build.go`：areaChart（standard）与 radarChart（marker），均写 cat/val 轴。
+- `parse.go` / `canonical.go` / `frag.go` 同步识别与校验。
+- 决策见 `docs/adr/ADR-044-chart-area-radar.md`。
+
+## Update 2026-12-04: v2.4 3D Bar Chart
+
+- `internal/chart/types.go`：追加 `ChartBar3D`。
+- `internal/chart/build.go`：`view3D` + `bar3DChart`（clustered、shape=box）。
+- `parse.go` / `canonical.go` / `frag.go`：识别/校验 bar3DChart 与 view3D。
+- 决策见 `docs/adr/ADR-045-chart-bar3d.md`。
+
+## Update 2026-12-04: v2.4 Scatter Chart
+
+- `internal/chart/types.go`：追加 `ChartScatter` 与 `ChartSeries.XValues`。
+- `internal/chart/build.go`：scatterChart + xVal/yVal + 两个 valAx。
+- `internal/chart/parse.go` / `canonical.go` / `workbook.go`：散点读写与 A 列 X 值。
+- 决策见 `docs/adr/ADR-046-chart-scatter.md`。
+
+## Update 2026-12-04: v2.4 Bubble Chart
+
+- `internal/chart/types.go`：追加 `ChartBubble` 与 `ChartSeries.BubbleSizes`。
+- `internal/chart/build.go`：bubbleChart + xVal/yVal/bubbleSize + 两个 valAx。
+- `parse.go` / `canonical.go` / `frag.go`：气泡读写与校验。
+- 决策见 `docs/adr/ADR-047-chart-bubble.md`。
+
+## Update 2026-12-04: v2.4 Picture Transparency
+
+- `pptx/picture_alpha.go`：`PictureShape.SetTransparency/Transparency` 写读 `a:blip/a:alphaModFix`。
+- 不做 alpha mask 几何；决策见 `docs/adr/ADR-048-picture-alpha.md`。
+
+## Update 2026-12-04: v2.4 Freeform
+
+- `pptx/freeform.go`：`FreeformSpec` + `Slide.AddFreeform` 自动包围盒/平移并复用 AddCustomShape。
+- 仅直线段；曲线/圆弧用 AddCustomShape。
+- 决策见 `docs/adr/ADR-049-freeform.md`。
+
+## Update 2026-12-04: v2.4 Smooth Freeform
+
+- `FreeformSpec.Smooth`：Catmull-Rom 转 cubicBezTo，开放/闭合路径。
+- 复用 AddFreeform 的包围盒/平移与 AddCustomShape 事务。
+- 决策见 `docs/adr/ADR-050-freeform-smooth.md`。
+
+## Update 2026-12-04: v2.4 Freeform Tension
+
+- `FreeformSpec.Tension`：Catmull-Rom 控制点缩放 `(1-Tension)/6`。
+- 决策见 `docs/adr/ADR-051-freeform-tension.md`。
+
+## Update 2026-12-04: v2.4 Bar+Line Combo
+
+- `ChartSpec/ChartData.LineSeries`：柱主图 + 折线叠加。
+- `internal/chart/build.go`：series offset 写工作簿列，plotArea 双 plot 共享轴。
+- `parse.go` / `canonical.go`：读取/校验 bar+line 双 plot。
+- 决策见 `docs/adr/ADR-052-chart-combo.md`。
+
+## Update 2026-12-04: v2.4 Combo Secondary Axis
+
+- `ChartSpec/ChartData.SecondaryAxis`：bar+line 的折线使用第二组 axId。
+- `build.go`：隐藏次类别轴 + 右侧次值轴；`parse.go` 以 valAx 数推断。
+- 决策见 `docs/adr/ADR-053-chart-secondary-axis.md`。
+
+## Update 2026-12-04: v2.4 Bar+Area Combo
+
+- `ChartSpec/ChartData.AreaSeries`：柱主图 + 面积叠加（可与 line 共存）。
+- Canonical 允许最多 3 plot（bar + line/area）。
+- 决策见 `docs/adr/ADR-054-chart-combo-area.md`。
+
+## Update 2026-12-04: v2.4 Bar Grouping
+
+- `ChartSpec/ChartData.BarGrouping`：clustered/stacked/percentStacked。
+- build/parse 写读 `c:grouping`；仅 bar/bar3D 有效。
+- 决策见 `docs/adr/ADR-055-chart-bar-grouping.md`。
+
+## Update 2026-12-04: v2.4 Area Secondary Axis
+
+- `ChartSpec/ChartData.AreaSecondaryAxis`：area overlay 使用第二组 axId。
+- `build.go`：任一 secondary 标志写次轴；`parse.go` 按 plot axId 推断。
+- 决策见 `docs/adr/ADR-056-chart-area-secondary-axis.md`。
+
+## Update 2026-12-04: v2.4 Freeform Simplify
+
+- `FreeformSpec.SimplifyTolerance`：RDP 简化后再走 Smooth/Tension。
+- 决策见 `docs/adr/ADR-057-freeform-simplify.md`。
+
+## Update 2026-12-04: v2.4 OLE Embed
+
+- `pptx/ole_write.go`：`OLEObjectSpec` + `Slide.AddOLEObject` 写 graphicFrame/oleObj/embed/preview pic。
+- OLE Part 按 ProgID 选扩展/内容类型；OLE/image rels 同事务。
+- 决策见 `docs/adr/ADR-058-ole-embed.md`。
+
+## Update 2026-12-04: v2.4 Linked OLE
+
+- `OLEObjectSpec.LinkTarget`：外部 OLE rel + `p:link updateAutomatic="1"`，不建 embeddings Part。
+- 决策见 `docs/adr/ADR-059-ole-link.md`。
+
+## Update 2026-12-04: v2.4 Chart Legend
+
+- `ChartSpec/ChartData.LegendPosition`：b/tr/l/r/t。
+- build/parse/canonical 写读校验 `c:legend`。
+- 决策见 `docs/adr/ADR-060-chart-legend.md`。
+
+## Update 2026-12-04: v2.4 Legend Entries
+
+- `ChartSpec/ChartData.LegendHiddenSeries`：逐系列 legendEntry delete=1。
+- 决策见 `docs/adr/ADR-061-chart-legend-entries.md`。
+
+## Update 2026-12-04: v2.4 Legend Style
+
+- `ChartSpec/ChartData.LegendFontSize` / `LegendOverlay`：txPr defRPr@sz 与 overlay。
+- 决策见 `docs/adr/ADR-062-chart-legend-style.md`。
+
+## Update 2026-12-04: v2.4 Legend Font
+
+- `ChartSpec/ChartData.LegendFontFamily`：legend txPr `a:latin@typeface`。
+- 决策见 `docs/adr/ADR-063-chart-legend-font.md`。

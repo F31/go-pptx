@@ -40,17 +40,52 @@ var axisPosAllowed = map[string]bool{
 // ValidateTrendline；顶层 DataLabel/Axes 同理。所有失败统一包为
 // *ValidationError，根包 wrapper 负责 Annotate 加注解（保留 errors.Is 链）。
 func ValidateChartData(cd ChartData, op string) error {
-	if cd.Type != ChartBar && cd.Type != ChartLine && cd.Type != ChartPie {
+	if cd.Type != ChartBar && cd.Type != ChartLine && cd.Type != ChartPie && cd.Type != ChartDoughnut && cd.Type != ChartArea && cd.Type != ChartRadar && cd.Type != ChartBar3D && cd.Type != ChartScatter && cd.Type != ChartBubble {
 		return &ValidationError{Op: op, Message: "unknown chart type", Sentinel: ErrInvalidArgument}
 	}
-	if len(cd.Categories) == 0 {
+	if strings.ContainsAny(cd.LegendFontFamily, "\x00\r\n") {
+		return &ValidationError{Op: op, Message: "invalid LegendFontFamily", Sentinel: ErrInvalidArgument}
+	}
+	if cd.LegendFontSize < 0 || cd.LegendFontSize > 400 {
+		return &ValidationError{Op: op, Message: "LegendFontSize must be in [0,400]", Sentinel: ErrInvalidArgument}
+	}
+	for _, i := range cd.LegendHiddenSeries {
+		if i < 0 {
+			return &ValidationError{Op: op, Message: "LegendHiddenSeries index must be >= 0", Sentinel: ErrInvalidArgument}
+		}
+	}
+	if cd.LegendPosition != "" {
+		switch cd.LegendPosition {
+		case "b", "tr", "l", "r", "t":
+		default:
+			return &ValidationError{Op: op, Message: "LegendPosition not in whitelist: " + cd.LegendPosition, Sentinel: ErrInvalidArgument}
+		}
+	}
+	if cd.BarGrouping != "" {
+		switch cd.BarGrouping {
+		case "clustered", "stacked", "percentStacked":
+		default:
+			return &ValidationError{Op: op, Message: "BarGrouping not in whitelist: " + cd.BarGrouping, Sentinel: ErrInvalidArgument}
+		}
+		if cd.Type != ChartBar && cd.Type != ChartBar3D {
+			return &ValidationError{Op: op, Message: "BarGrouping requires bar chart", Sentinel: ErrInvalidArgument}
+		}
+	}
+	if len(cd.Categories) == 0 && cd.Type != ChartScatter && cd.Type != ChartBubble {
 		return &ValidationError{Op: op, Message: "at least one category is required", Sentinel: ErrInvalidArgument}
 	}
 	if len(cd.Series) == 0 {
 		return &ValidationError{Op: op, Message: "at least one series is required", Sentinel: ErrInvalidArgument}
 	}
 	for i, ser := range cd.Series {
-		if len(ser.Values) != len(cd.Categories) {
+		if cd.Type == ChartScatter || cd.Type == ChartBubble {
+			if len(ser.XValues) == 0 || len(ser.XValues) != len(ser.Values) {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("scatter/bubble series %d requires XValues with same length as Values", i), Sentinel: ErrInvalidArgument}
+			}
+			if cd.Type == ChartBubble && len(ser.BubbleSizes) != len(ser.Values) {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("bubble series %d requires BubbleSizes with same length as Values", i), Sentinel: ErrInvalidArgument}
+			}
+		} else if len(ser.Values) != len(cd.Categories) {
 			return &ValidationError{
 				Op: op,
 				Message: fmt.Sprintf("series %d has %d values, want %d (one per category)",
@@ -67,7 +102,7 @@ func ValidateChartData(cd ChartData, op string) error {
 				}
 			}
 		}
-		if cd.Type == ChartPie {
+		if cd.Type == ChartPie || cd.Type == ChartDoughnut {
 			if ser.ErrorBars != nil {
 				return &ValidationError{
 					Op: op, Message: "series " + strconv.Itoa(i) + ": pie chart does not support error bars",
@@ -89,6 +124,42 @@ func ValidateChartData(cd ChartData, op string) error {
 		if ser.Trendline != nil {
 			if err := ValidateTrendline(*ser.Trendline, op); err != nil {
 				return annotateChart(err, "series "+strconv.Itoa(i)+".Trendline")
+			}
+		}
+	}
+	if cd.SecondaryAxis && (cd.Type != ChartBar || len(cd.LineSeries) == 0) {
+		return &ValidationError{Op: op, Message: "SecondaryAxis requires bar+line combo", Sentinel: ErrInvalidArgument}
+	}
+	if len(cd.LineSeries) > 0 {
+		if cd.Type != ChartBar {
+			return &ValidationError{Op: op, Message: "LineSeries requires ChartBar primary", Sentinel: ErrInvalidArgument}
+		}
+		for i, ser := range cd.LineSeries {
+			if len(ser.Values) != len(cd.Categories) {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("line series %d length mismatch", i), Sentinel: ErrInvalidArgument}
+			}
+			for j, v := range ser.Values {
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					return &ValidationError{Op: op, Message: fmt.Sprintf("line series %d value %d is not finite", i, j), Sentinel: ErrInvalidArgument}
+				}
+			}
+		}
+	}
+	if cd.AreaSecondaryAxis && (cd.Type != ChartBar || len(cd.AreaSeries) == 0) {
+		return &ValidationError{Op: op, Message: "AreaSecondaryAxis requires bar+area", Sentinel: ErrInvalidArgument}
+	}
+	if len(cd.AreaSeries) > 0 {
+		if cd.Type != ChartBar {
+			return &ValidationError{Op: op, Message: "AreaSeries requires ChartBar primary", Sentinel: ErrInvalidArgument}
+		}
+		for i, ser := range cd.AreaSeries {
+			if len(ser.Values) != len(cd.Categories) {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("area series %d length mismatch", i), Sentinel: ErrInvalidArgument}
+			}
+			for j, v := range ser.Values {
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					return &ValidationError{Op: op, Message: fmt.Sprintf("area series %d value %d is not finite", i, j), Sentinel: ErrInvalidArgument}
+				}
 			}
 		}
 	}

@@ -96,15 +96,23 @@ func BuildChartSheetXML(book ChartDataBook, sheetName string) (string, error) {
 		sb.WriteString(`<c r="` + WorkbookColumn(i+2) + `1" t="inlineStr"><is><t xml:space="preserve">` + name + `</t></is></c>`)
 	}
 	sb.WriteString(`</row>`)
-	// 行 2..n+1：A = 类别，B.. = 数值。
-	for r, cat := range book.Categories {
+	// 行 2..n+1：A = 类别或 X 值，B.. = 数值。
+	rows := len(book.Categories)
+	if len(book.Series) > 0 && len(book.Series[0].XValues) > 0 {
+		rows = len(book.Series[0].XValues)
+	}
+	for r := 0; r < rows; r++ {
 		row := r + 2
-		catEsc, err := esc(cat)
-		if err != nil {
-			return "", &BuildError{Op: "DefaultWorkbookBuilder.Build", Message: "category: " + err.Error(), Sentinel: ErrInvalidArgument}
-		}
 		sb.WriteString(`<row r="` + strconv.Itoa(row) + `">`)
-		sb.WriteString(`<c r="A` + strconv.Itoa(row) + `" t="inlineStr"><is><t xml:space="preserve">` + catEsc + `</t></is></c>`)
+		if len(book.Series) > 0 && len(book.Series[0].XValues) > 0 {
+			sb.WriteString(`<c r="A` + strconv.Itoa(row) + `"><v>` + ChartNumber(book.Series[0].XValues[r]) + `</v></c>`)
+		} else if r < len(book.Categories) {
+			catEsc, err := esc(book.Categories[r])
+			if err != nil {
+				return "", &BuildError{Op: "DefaultWorkbookBuilder.Build", Message: "category: " + err.Error(), Sentinel: ErrInvalidArgument}
+			}
+			sb.WriteString(`<c r="A` + strconv.Itoa(row) + `" t="inlineStr"><is><t xml:space="preserve">` + catEsc + `</t></is></c>`)
+		}
 		for i, ser := range book.Series {
 			if r < len(ser.Values) {
 				sb.WriteString(`<c r="` + WorkbookColumn(i+2) + strconv.Itoa(row) + `"><v>` + ChartNumber(ser.Values[r]) + `</v></c>`)

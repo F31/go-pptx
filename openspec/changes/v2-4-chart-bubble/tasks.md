@@ -1,0 +1,18 @@
+## 1. 契约
+
+- [x] 1.1 追加 `ChartBubble` 与 `ChartSeries.BubbleSizes`
+- [x] 1.2 新增 ADR-047
+- [x] 1.3 更新常量/API 文档
+
+## 2. 实现
+
+- [x] 2.1 校验 XValues/BubbleSizes 长度
+- [x] 2.2 构建 bubbleChart/xVal/yVal/bubbleSize/两个 valAx
+- [x] 2.3 解析与 Canonical 接受气泡
+- [x] 2.4 增加构建/读回/长度错误测试
+
+## 3. 验证
+
+- [x] 3.1 更新 README/CHANGELOG/兼容矩阵
+- [x] 3.2 运行 build/vet/gofmt/full test/race/coverage
+- [x] 3.3 记录 PowerPoint/WPS/LibreOffice 金样

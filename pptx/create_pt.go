@@ -34,6 +34,7 @@ type AutoShapeSpecPt struct {
 type PictureSpecPt struct {
 	Rect         PtRect
 	Fit          PictureFitMode
+	Crop         *Crop
 	AltText      string
 	IsDecorative bool
 }
@@ -71,7 +72,7 @@ func (s *Slide) AddPicturePt(ctx context.Context, src MediaSource, spec PictureS
 	}
 	return s.AddPicture(ctx, src, PictureSpec{
 		X: int64(r.X), Y: int64(r.Y), Width: int64(r.W), Height: int64(r.H),
-		Fit: spec.Fit, AltText: spec.AltText, IsDecorative: spec.IsDecorative,
+		Fit: spec.Fit, Crop: spec.Crop, AltText: spec.AltText, IsDecorative: spec.IsDecorative,
 	})
 }
 

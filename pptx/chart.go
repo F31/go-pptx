@@ -67,7 +67,7 @@ const (
 
 // ---------- 公共类型（type alias，ADR-017 第二批） ----------
 
-// ChartType 是受限图表类型（CHART-01 范围：柱/折/饼）。
+// ChartType 是受限图表类型（柱/折/饼/圆环/面积/雷达/3D 柱/散点/气泡）。
 //
 // ADR-017 第二批：实现搬到 internal/chart.ChartType；本类型为 alias，
 // 调用方零修改，公共 API 表面零变化（field/method set 自动共享）。
@@ -90,7 +90,35 @@ const (
 	ChartLine = chartinternal.ChartLine
 	// ChartPie 是饼图。
 	ChartPie = chartinternal.ChartPie
+	// ChartDoughnut 是圆环图。
+	ChartDoughnut = chartinternal.ChartDoughnut
+	// ChartArea 是面积图。
+	ChartArea = chartinternal.ChartArea
+	// ChartRadar 是雷达图。
+	ChartRadar = chartinternal.ChartRadar
+	// ChartBar3D 是 3D 柱状图。
+	ChartBar3D = chartinternal.ChartBar3D
+	// ChartScatter 是散点图。
+	ChartScatter = chartinternal.ChartScatter
+	// ChartBubble 是气泡图。
+	ChartBubble = chartinternal.ChartBubble
 )
+
+func chartWorkbookSeries(primary []ChartSeries, overlays ...[]ChartSeries) []ChartSeries {
+	total := len(primary)
+	for _, o := range overlays {
+		total += len(o)
+	}
+	if total == len(primary) {
+		return primary
+	}
+	out := make([]ChartSeries, 0, total)
+	out = append(out, primary...)
+	for _, o := range overlays {
+		out = append(out, o...)
+	}
+	return out
+}
 
 // chartTypeFromPlot 由图表组元素名解析类型。
 func chartTypeFromPlot(local string) (ChartType, bool) {
@@ -210,12 +238,22 @@ func (s *Slide) AddChart(ctx context.Context, spec ChartSpec) (*ChartShape, erro
 		return nil, Annotate(err, "Slide.AddChart")
 	}
 	cd := ChartData{
-		Type:       spec.Type,
-		Title:      spec.Title,
-		Categories: spec.Categories,
-		Series:     spec.Series,
-		DataLabel:  spec.DataLabel,
-		Axes:       spec.Axes,
+		Type:               spec.Type,
+		Title:              spec.Title,
+		Categories:         spec.Categories,
+		Series:             spec.Series,
+		DataLabel:          spec.DataLabel,
+		Axes:               spec.Axes,
+		LineSeries:         spec.LineSeries,
+		SecondaryAxis:      spec.SecondaryAxis,
+		AreaSeries:         spec.AreaSeries,
+		BarGrouping:        spec.BarGrouping,
+		AreaSecondaryAxis:  spec.AreaSecondaryAxis,
+		LegendPosition:     spec.LegendPosition,
+		LegendHiddenSeries: spec.LegendHiddenSeries,
+		LegendFontSize:     spec.LegendFontSize,
+		LegendOverlay:      spec.LegendOverlay,
+		LegendFontFamily:   spec.LegendFontFamily,
 	}
 	if err := validateChartData(cd, "Slide.AddChart"); err != nil {
 		return nil, err
@@ -237,7 +275,7 @@ func (s *Slide) AddChart(ctx context.Context, spec ChartSpec) (*ChartShape, erro
 	wb, err := p.chartWorkbookBytes(ChartDataBook{
 		SheetName:  chartSheetName,
 		Categories: spec.Categories,
-		Series:     spec.Series,
+		Series:     chartWorkbookSeries(spec.Series, spec.LineSeries, spec.AreaSeries),
 	})
 	if err != nil {
 		return nil, Annotate(err, "Slide.AddChart")
@@ -505,7 +543,7 @@ func (c *ChartShape) SetData(cd ChartData) error {
 	wb, err := p.chartWorkbookBytes(ChartDataBook{
 		SheetName:  chartSheetName,
 		Categories: cd.Categories,
-		Series:     cd.Series,
+		Series:     chartWorkbookSeries(cd.Series, cd.LineSeries, cd.AreaSeries),
 	})
 	if err != nil {
 		return Annotate(err, op)

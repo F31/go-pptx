@@ -516,9 +516,9 @@ func TestReplaceImageSameContentNoop(t *testing.T) {
 func TestAddPictureErrors(t *testing.T) {
 	p := imageDeckFixture(t, 1)
 	s := deckSlides(t, p)[0]
-	// 未知格式（GIF 魔数）。
-	if _, err := s.AddPicture(context.Background(), BytesMedia([]byte("GIF89a..."), ""), PictureSpec{}); !errors.Is(err, ErrUnsupportedFormat) {
-		t.Errorf("gif: err=%v want ErrUnsupportedFormat", err)
+	// 截断 GIF 魔数：结构损坏。
+	if _, err := s.AddPicture(context.Background(), BytesMedia([]byte("GIF89a..."), ""), PictureSpec{}); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("gif: err=%v want ErrInvalidArgument", err)
 	}
 	// 随机字节。
 	if _, err := s.AddPicture(context.Background(), BytesMedia([]byte("not an image"), ""), PictureSpec{}); !errors.Is(err, ErrUnsupportedFormat) {

@@ -14,7 +14,7 @@ package chart
 
 import "fmt"
 
-// ChartType 是受限图表类型（CHART-01 范围：柱/折/饼）。
+// ChartType 是受限图表类型（柱/折/饼/圆环/面积/雷达/3D 柱/散点/气泡）。
 type ChartType int
 
 const (
@@ -24,6 +24,18 @@ const (
 	ChartLine
 	// ChartPie 是饼图。
 	ChartPie
+	// ChartDoughnut 是圆环图。
+	ChartDoughnut
+	// ChartArea 是面积图（standard 分组）。
+	ChartArea
+	// ChartRadar 是雷达图（marker 样式）。
+	ChartRadar
+	// ChartBar3D 是 3D 柱状图。
+	ChartBar3D
+	// ChartScatter 是散点图（数值 X/Y）。
+	ChartScatter
+	// ChartBubble 是气泡图（X/Y/size）。
+	ChartBubble
 )
 
 // String 返回类型的语义字符串（PowerPoint plotElement 与 JSON 序列化共用）。
@@ -35,6 +47,18 @@ func (t ChartType) String() string {
 		return "line"
 	case ChartPie:
 		return "pie"
+	case ChartDoughnut:
+		return "doughnut"
+	case ChartArea:
+		return "area"
+	case ChartRadar:
+		return "radar"
+	case ChartBar3D:
+		return "bar3D"
+	case ChartScatter:
+		return "scatter"
+	case ChartBubble:
+		return "bubble"
 	}
 	return fmt.Sprintf("ChartType(%d)", int(t))
 }
@@ -50,6 +74,18 @@ func (t ChartType) PlotElement() string {
 		return "lineChart"
 	case ChartPie:
 		return "pieChart"
+	case ChartDoughnut:
+		return "doughnutChart"
+	case ChartArea:
+		return "areaChart"
+	case ChartRadar:
+		return "radarChart"
+	case ChartBar3D:
+		return "bar3DChart"
+	case ChartScatter:
+		return "scatterChart"
+	case ChartBubble:
+		return "bubbleChart"
 	}
 	return ""
 }
@@ -71,14 +107,38 @@ type ChartSpec struct {
 	Height     int64
 	DataLabel  *ChartDataLabel   // CHART-02：可选图表级数据标签
 	Axes       *ChartAxisOptions // CHART-02：可选轴扩展
+	// LineSeries 是 bar 主图上的折线叠加层（组合图）；为空时行为不变。
+	LineSeries []ChartSeries
+	// SecondaryAxis 让折线叠加层使用次坐标轴（仅 bar+line）。
+	SecondaryAxis bool
+	// AreaSeries 是 bar 主图上的面积叠加层（可与 LineSeries 共存）。
+	AreaSeries []ChartSeries
+	// BarGrouping 是柱状图分组：空/clustered/stacked/percentStacked。
+	BarGrouping string
+	// LegendPosition 是图例位置：空/b/tr/l/r/t。
+	LegendPosition string
+	// LegendHiddenSeries 是要隐藏图例项的系列索引。
+	LegendHiddenSeries []int
+	// LegendFontSize 是图例字号（pt，0=默认）。
+	LegendFontSize int
+	// LegendOverlay 控制图例是否覆盖绘图区。
+	LegendOverlay bool
+	// LegendFontFamily 是图例字体族（空=默认）。
+	LegendFontFamily string
+	// AreaSecondaryAxis 让面积叠加层使用次坐标轴（仅 bar+area）。
+	AreaSecondaryAxis bool
 }
 
 // ChartSeries 是一个数据系列（名称 + 与类别等长的数值）。
 type ChartSeries struct {
 	// Name 是系列名（显示于图例与工作簿行 1）。
 	Name string
-	// Values 是数值（长度必须等于类别数）。
+	// Values 是数值（长度必须等于类别数；散点图为 Y 值）。
 	Values []float64
+	// XValues 是散点/气泡图的 X 值（要求与 Values 等长）。
+	XValues []float64
+	// BubbleSizes 是气泡图的大小值（要求与 Values 等长）。
+	BubbleSizes []float64
 	// ErrorBars：可选系列级误差线（CHART-02，CHART-01 不暴露）。
 	ErrorBars *ChartErrorBars
 	// Trendline：可选系列级趋势线（CHART-02，CHART-01 不暴露）。
@@ -96,6 +156,26 @@ type ChartData struct {
 	Series     []ChartSeries
 	DataLabel  *ChartDataLabel
 	Axes       *ChartAxisOptions
+	// LineSeries 是 bar 主图上的折线叠加层（组合图）。
+	LineSeries []ChartSeries
+	// SecondaryAxis 表示折线叠加层使用次坐标轴。
+	SecondaryAxis bool
+	// AreaSeries 是 bar 主图上的面积叠加层。
+	AreaSeries []ChartSeries
+	// BarGrouping 是柱状图分组方式。
+	BarGrouping string
+	// LegendPosition 是图例位置。
+	LegendPosition string
+	// LegendHiddenSeries 是要隐藏图例项的系列索引。
+	LegendHiddenSeries []int
+	// LegendFontSize 是图例字号（pt，0=默认）。
+	LegendFontSize int
+	// LegendOverlay 控制图例是否覆盖绘图区。
+	LegendOverlay bool
+	// LegendFontFamily 是图例字体族（空=默认）。
+	LegendFontFamily string
+	// AreaSecondaryAxis 表示面积叠加层使用次坐标轴。
+	AreaSecondaryAxis bool
 }
 
 // ChartDataLabel 描述图表级数据标签 c:dLbls（R 档）。Show=false 即不

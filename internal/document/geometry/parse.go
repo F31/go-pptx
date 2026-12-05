@@ -177,7 +177,14 @@ func parsePathCommands(doc *xmlstore.XMLDocument, path *xmlstore.NodeRecord,
 				})
 				continue
 			}
-			out.Commands = append(out.Commands, PathCommand{Kind: c.Local(), Points: []Point{pt}})
+			cmd := PathCommand{Kind: c.Local(), Points: []Point{pt}}
+			if c.Local() == "arcTo" {
+				cmd.WR = attrEMU(c, "wR")
+				cmd.HR = attrEMU(c, "hR")
+				cmd.StartAngle = attrInt64(c, "stAng")
+				cmd.SwingAngle = attrInt64(c, "swAng")
+			}
+			out.Commands = append(out.Commands, cmd)
 		case "cubicBezTo":
 			pts := parseTriplePoints(doc, c)
 			if len(pts) < 3 {
@@ -202,6 +209,22 @@ func parsePathCommands(doc *xmlstore.XMLDocument, path *xmlstore.NodeRecord,
 			out.Unknown = append(out.Unknown, c.Local())
 		}
 	}
+}
+
+func attrEMU(n *xmlstore.NodeRecord, name string) EMU {
+	return EMU(attrInt64(n, name))
+}
+
+func attrInt64(n *xmlstore.NodeRecord, name string) int64 {
+	v, ok := n.Attr("", name)
+	if !ok {
+		return 0
+	}
+	x, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return x
 }
 
 // parseSinglePoint 从容器元素中取首个 a:pt，解析其 x/y。

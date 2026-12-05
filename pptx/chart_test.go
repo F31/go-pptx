@@ -716,7 +716,7 @@ func TestChartTypeFromPlot(t *testing.T) {
 		{"barChart", ChartBar, true},
 		{"lineChart", ChartLine, true},
 		{"pieChart", ChartPie, true},
-		{"scatterChart", 0, false}, // 不在 CHART-01 受限范围
+		{"treemapChart", 0, false}, // 不在受限范围
 		{"", 0, false},
 	} {
 		got, ok := chartTypeFromPlot(tc.local)
@@ -724,5 +724,313 @@ func TestChartTypeFromPlot(t *testing.T) {
 			t.Errorf("chartTypeFromPlot(%q) = (%v,%v), want (%v,%v)",
 				tc.local, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+func TestChartAddChart_Doughnut(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartDoughnut
+	spec.Series = spec.Series[:1]
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart doughnut: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{"<c:doughnutChart>", `<c:varyColors val="1"/>`, `<c:holeSize val="50"/>`} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("doughnut chart missing %q", want)
+		}
+	}
+	if strings.Contains(raw, "c:axId") {
+		t.Error("doughnut chart must not have axes")
+	}
+	data, err := cs.Data()
+	if err != nil || data.Type != ChartDoughnut {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_AreaRadar(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartArea
+	spec.Series = spec.Series[:1]
+	if _, err := s.AddChart(context.Background(), spec); err != nil {
+		t.Fatalf("AddChart area: %v", err)
+	}
+	areaXML := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{"<c:areaChart>", `<c:grouping val="standard"/>`, "c:axId"} {
+		if !strings.Contains(areaXML, want) {
+			t.Errorf("area chart missing %q", want)
+		}
+	}
+	spec.Type = ChartRadar
+	spec.Title = ""
+	if _, err := s.AddChart(context.Background(), spec); err != nil {
+		t.Fatalf("AddChart radar: %v", err)
+	}
+	radarXML := string(mustPartBytes(t, p, "/ppt/charts/chart2.xml"))
+	for _, want := range []string{"<c:radarChart>", `<c:radarStyle val="marker"/>`, "c:axId"} {
+		if !strings.Contains(radarXML, want) {
+			t.Errorf("radar chart missing %q", want)
+		}
+	}
+}
+
+func TestChartAddChart_Bar3D(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartBar3D
+	spec.Series = spec.Series[:1]
+	if _, err := s.AddChart(context.Background(), spec); err != nil {
+		t.Fatalf("AddChart bar3D: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{"<c:view3D>", "<c:bar3DChart>", `<c:shape val="box"/>`, "c:axId"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("bar3D chart missing %q", want)
+		}
+	}
+}
+
+func TestChartAddChart_Scatter(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartScatter
+	spec.Categories = nil
+	spec.Series = []ChartSeries{{Name: "S1", XValues: []float64{1, 2, 3}, Values: []float64{4, 1, 6}}}
+	if _, err := s.AddChart(context.Background(), spec); err != nil {
+		t.Fatalf("AddChart scatter: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{"<c:scatterChart>", "<c:xVal>", "<c:yVal>"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("scatter chart missing %q", want)
+		}
+	}
+	if strings.Count(raw, "<c:valAx>") != 2 {
+		t.Errorf("scatter axes = %d, want 2", strings.Count(raw, "<c:valAx>"))
+	}
+}
+
+func TestChartAddChart_Bubble(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartBubble
+	spec.Categories = nil
+	spec.Series = []ChartSeries{{Name: "S1", XValues: []float64{1, 2, 3}, Values: []float64{4, 1, 6}, BubbleSizes: []float64{2, 3, 4}}}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart bubble: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{"<c:bubbleChart>", "<c:bubbleSize>", "<c:xVal>", "<c:yVal>"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("bubble chart missing %q", want)
+		}
+	}
+	if strings.Count(raw, "<c:valAx>") != 2 {
+		t.Errorf("bubble axes = %d, want 2", strings.Count(raw, "<c:valAx>"))
+	}
+	data, err := cs.Data()
+	if err != nil || data.Type != ChartBubble || len(data.Series) != 1 || len(data.Series[0].BubbleSizes) != 3 {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_BarLineCombo(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LineSeries = []ChartSeries{{Name: "trend", Values: []float64{11, 22, 16}}}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart combo: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{"<c:barChart>", "<c:lineChart>", `<c:marker val="1"/>`} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("combo chart missing %q", want)
+		}
+	}
+	data, err := cs.Data()
+	if err != nil || len(data.LineSeries) != 1 || data.LineSeries[0].Name != "trend" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_ComboSecondaryAxis(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LineSeries = []ChartSeries{{Name: "trend", Values: []float64{11, 22, 16}}}
+	spec.SecondaryAxis = true
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart secondary combo: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, "<c:valAx>") != 2 || strings.Count(raw, "<c:catAx>") != 2 {
+		t.Fatalf("secondary axes count: val=%d cat=%d", strings.Count(raw, "<c:valAx>"), strings.Count(raw, "<c:catAx>"))
+	}
+	data, err := cs.Data()
+	if err != nil || !data.SecondaryAxis || len(data.LineSeries) != 1 {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_ComboArea(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}}}
+	spec.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{9, 18, 12}}}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart area combo: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, "<c:areaChart>") {
+		t.Fatalf("area chart missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || len(data.AreaSeries) != 1 || data.AreaSeries[0].Name != "area" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_Stacked(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.BarGrouping = "stacked"
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart stacked: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<c:grouping val="stacked"/>`) {
+		t.Fatalf("stacked grouping missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.BarGrouping != "stacked" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_AreaSecondaryAxis(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{40, 44, 41}}}
+	spec.AreaSecondaryAxis = true
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart area secondary: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, "<c:catAx>") != 2 || strings.Count(raw, "<c:valAx>") != 2 {
+		t.Fatalf("secondary axes count")
+	}
+	data, err := cs.Data()
+	if err != nil || !data.AreaSecondaryAxis || len(data.AreaSeries) != 1 {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_Legend(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LegendPosition = "b"
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart legend: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<c:legendPos val="b"/>`) {
+		t.Fatalf("legend missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.LegendPosition != "b" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_LegendEntries(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LegendHiddenSeries = []int{1}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart legend entries: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<c:legendEntry><c:idx val="1"/><c:delete val="1"/></c:legendEntry>`) {
+		t.Fatalf("legend entry missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || len(data.LegendHiddenSeries) != 1 || data.LegendHiddenSeries[0] != 1 {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_LegendStyle(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LegendFontSize = 12
+	spec.LegendOverlay = true
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart legend style: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `defRPr sz="1200"`) || !strings.Contains(raw, `<c:overlay val="1"/>`) {
+		t.Fatalf("legend style missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.LegendFontSize != 12 || !data.LegendOverlay {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_LegendFontFamily(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LegendFontFamily = "Arial"
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart legend font: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<a:latin typeface="Arial"/>`) {
+		t.Fatalf("legend font missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.LegendFontFamily != "Arial" {
+		t.Fatalf("Data = %+v, %v", data, err)
 	}
 }

@@ -96,3 +96,24 @@ capability schemaVersion 仍为 `go-pptx.capability/1.0`。
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | V2.8.1-patch | 2026-10-20 | 采纳 ADR 031–034；记录 D1a/D1c、UNIT-01 首批、TABLE-02/02a 完成；D1b/FONT-01 触发评审结论 |
+
+## Update 2026-12-04: v2.3 视觉写入落地
+
+`FILL-01`（solid/linear/path gradient + alpha）、`LINE-02`（dash/cap/join/arrow）、
+`BG-01`（slide/layout/master 背景）、`IMAGE-02`（矩形裁剪/格式矩阵/SVG fallback）、
+`THEME-02`（字体与 12 色写入）、`LAYOUT-02`（现有 master 上的版式创建/未使用清理）
+与 Batch Picture/Chart 已在 v2.3 开发分支完成。仍延后：pattern fill、效果写入、
+几何裁剪（依赖 `GEOM-03`）、新 master 创建、表格样式矩阵/对角线。
+
+## Update 2026-12-04: v2.4 超链接与自定义几何
+
+`LINK-01`（形状/文本 Run 外部 URL + 内部页面跳转，协议白名单与 rels 复用）与
+`GEOM-03` 首批（`AddCustomShape` 的 moveTo/lnTo/cubicBezTo/quadBezTo/close）
+已完成；PowerPoint 16 / WPS 12 / LibreOffice 24.2 打开/重存/PDF 验证通过。
+分组 `GRP-01`（AddGroup/Ungroup）、连接符端点绑定、图片几何裁剪
+（PictureShape.SetCropGeometry）与 custGeom arcTo/guides 也已落地；
+圆环图、面积图、雷达图、3D 柱、散点图、气泡图、图片透明度、页面坐标
+freeform 与 Catmull-Rom 平滑（含 Tension/RDP 简化）、柱+线/面积组合、line/area
+次坐标轴、柱状堆叠分组、OLE 嵌入/链接、图例位置/逐系列隐藏/字号/overlay/字体族
+也已落地；仍延后：压感解析/最小二乘拟合、公式求值、其他组合/多线多轴、
+alpha mask 几何、图例边框/布局、OLE 激活控制与 SmartArt。

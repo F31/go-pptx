@@ -1,0 +1,38 @@
+# Client Compatibility Matrix v2.4 (Links, Geometry, Groups, Connectors, Picture Clip & Charts)
+
+Date: 2026-12-04
+
+Sample: `scripts/gen_links` → `01-links-custom.pptx`
+- external URL on AutoShape (`https://example.com`)
+- internal slide jump on TextRun
+- `a:custGeom` path (moveTo/lnTo/arcTo/cubicBezTo/quadBezTo/close) + `gdLst` guide
+- `p:grpSp` from two AutoShapes
+- `p:cxnSp` straight connector with arrow + `stCxn`/`endCxn`
+- `p:pic/a:custGeom` triangle crop + `alphaModFix` 35%
+- page-coordinate freeform triangle
+- smoothed closed freeform (Catmull-Rom, Tension=0.65, RDP simplification)
+- `c:doughnutChart` with holeSize
+- `c:areaChart` and `c:radarChart` with axes
+- `c:bar3DChart` + `c:view3D`
+- `c:scatterChart` with xVal/yVal + two valAx
+- `c:bubbleChart` with bubbleSize + two valAx
+- `c:barChart` + `c:lineChart` combo sharing axes
+- combo with secondary axis (2 catAx + 2 valAx)
+- `c:barChart` + `c:lineChart` + `c:areaChart` combo
+- stacked bar (`grouping=stacked`)
+- area overlay with secondary axis
+- legend at bottom + hidden entry + font size/overlay + Arial font
+
+| Client | Version | Open | Save/Resave | Notes |
+|---|---|---|---|---|
+| LibreOffice | 24.2.7.2 | ok | PDF export ok | Headless `impress_pdf_Export`；未做像素级检查 |
+| PowerPoint | 16.0 | ok | ok | COM Open/SaveAs 24；截图 11 页；3D 保留 |
+| WPS | 12.0 | ok | ok | COM Open/SaveAs 24；截图 11 页；3D 降级为二维 barChart |
+
+Evidence: `.l3-output/links/01-links-custom.{pptx,pdf,ppt-resaved.pptx,wpp-resaved.pptx}` + `screenshots/{ppt,wpp}/` (gitignored).
+
+## OLE sample
+
+`scripts/gen_ole` 嵌入/链接有效 `.xls`：PowerPoint 16 与 WPS 12 `OPEN=ok SAVE=ok`；LibreOffice PDF ok。
+
+Known limits: 未验证点击行为；只验证文件可打开/可导出。自动路由/freeform、alpha mask 几何、公式求值、其他组合/多线多轴不在本批次。

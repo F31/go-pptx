@@ -63,6 +63,10 @@ SKIP=(
   "github.com/F31/go-pptx/v2/internal/ooxmlns"   # 纯命名空间常量，无可测语句
   "github.com/F31/go-pptx/v2/scripts/gen_audio"  # 一次性生成工具（package main）
   "github.com/F31/go-pptx/v2/scripts/gen_media"  # 一次性生成工具（package main）
+  "github.com/F31/go-pptx/v2/scripts/gen_generation" # v2.2 生成基线三客户端 fixture 生成器（package main）
+  "github.com/F31/go-pptx/v2/scripts/gen_visual"     # v2.3 视觉写入三客户端 fixture 生成器（package main）
+  "github.com/F31/go-pptx/v2/scripts/gen_links"      # v2.4 超链接/自定义几何 fixture 生成器（package main）
+  "github.com/F31/go-pptx/v2/scripts/gen_ole"        # v2.4 OLE fixture 生成器（package main）
   "github.com/F31/go-pptx/v2/scripts/gen/schema" # XSD→Go 生成器（package main；见 ADR-030 Step 1）
   "github.com/F31/go-pptx/v2/scripts/gen/apidoc" # API 参考文档生成器（package main）
 )

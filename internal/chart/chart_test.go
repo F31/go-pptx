@@ -151,9 +151,15 @@ func TestBuildChartFrameFragmentZeroValues(t *testing.T) {
 // TestChartTypeStringMethods 验证 ChartType.String() 输出与历史行为一致。
 func TestChartTypeStringMethods(t *testing.T) {
 	cases := map[ChartType]string{
-		ChartBar:  "bar",
-		ChartLine: "line",
-		ChartPie:  "pie",
+		ChartBar:      "bar",
+		ChartLine:     "line",
+		ChartPie:      "pie",
+		ChartDoughnut: "doughnut",
+		ChartArea:     "area",
+		ChartRadar:    "radar",
+		ChartBar3D:    "bar3D",
+		ChartScatter:  "scatter",
+		ChartBubble:   "bubble",
 	}
 	for typ, want := range cases {
 		if got := typ.String(); got != want {
@@ -168,9 +174,15 @@ func TestChartTypeStringMethods(t *testing.T) {
 // TestChartTypePlotElement 验证 ChartType.PlotElement 输出与历史行为一致。
 func TestChartTypePlotElement(t *testing.T) {
 	cases := map[ChartType]string{
-		ChartBar:  "barChart",
-		ChartLine: "lineChart",
-		ChartPie:  "pieChart",
+		ChartBar:      "barChart",
+		ChartLine:     "lineChart",
+		ChartPie:      "pieChart",
+		ChartDoughnut: "doughnutChart",
+		ChartArea:     "areaChart",
+		ChartRadar:    "radarChart",
+		ChartBar3D:    "bar3DChart",
+		ChartScatter:  "scatterChart",
+		ChartBubble:   "bubbleChart",
 	}
 	for typ, want := range cases {
 		if got := typ.PlotElement(); got != want {

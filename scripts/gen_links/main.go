@@ -1,0 +1,281 @@
+// Command gen_links 生成 v2.4 超链接与自定义几何验证样本。
+//
+// 用法（仓库根）：
+//
+//	go run ./scripts/gen_links -out .l3-output/links
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+
+	"github.com/F31/go-pptx/v2/pptx"
+)
+
+func main() {
+	out := ".l3-output/links"
+	if len(os.Args) == 3 && os.Args[1] == "-out" {
+		out = os.Args[2]
+	}
+	if err := run(out); err != nil {
+		fmt.Fprintln(os.Stderr, "gen_links:", err)
+		os.Exit(1)
+	}
+}
+
+func run(out string) error {
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	p, err := pptx.New()
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+	layouts, err := p.Layouts()
+	if err != nil {
+		return err
+	}
+	s1, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	s2, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	shape, err := s1.AddAutoShape(pptx.AutoShapeSpec{X: 838860, Y: 457200, Width: 3200000, Height: 1200000, Geometry: "roundRect", Text: "Open example.com"})
+	if err != nil {
+		return err
+	}
+	if err := shape.SetLink(pptx.LinkSpec{URL: "https://example.com", Tooltip: "external link"}); err != nil {
+		return err
+	}
+	box, err := s1.AddTextBox(pptx.TextBoxSpec{X: 838860, Y: 2000000, Width: 3200000, Height: 800000, Text: "Jump to slide 2"})
+	if err != nil {
+		return err
+	}
+	tf, err := box.TextFrame()
+	if err != nil {
+		return err
+	}
+	paras, err := tf.Paragraphs()
+	if err != nil || len(paras) == 0 {
+		return fmt.Errorf("no paragraphs: %w", err)
+	}
+	runs, err := paras[0].Runs()
+	if err != nil || len(runs) == 0 {
+		return fmt.Errorf("no runs: %w", err)
+	}
+	if err := runs[0].SetLink(pptx.LinkSpec{SlideID: s2.ID(), Tooltip: "internal link"}); err != nil {
+		return err
+	}
+	g1, err := s1.AddAutoShape(pptx.AutoShapeSpec{X: 300000, Y: 3400000, Width: 700000, Height: 500000, Geometry: "rect", Text: "g1"})
+	if err != nil {
+		return err
+	}
+	g2, err := s1.AddAutoShape(pptx.AutoShapeSpec{X: 1200000, Y: 3600000, Width: 700000, Height: 500000, Geometry: "ellipse", Text: "g2"})
+	if err != nil {
+		return err
+	}
+	if _, err := s1.AddFreeform(pptx.FreeformSpec{
+		Points: []pptx.Point{{X: 1000000, Y: 5200000}, {X: 1800000, Y: 5200000}, {X: 1400000, Y: 5800000}},
+		Close:  true, Text: "freeform",
+	}); err != nil {
+		return err
+	}
+	if _, err := s1.AddFreeform(pptx.FreeformSpec{
+		Points: []pptx.Point{{X: 2200000, Y: 5200000}, {X: 2600000, Y: 4900000}, {X: 3000000, Y: 5500000}, {X: 3400000, Y: 5100000}},
+		Smooth: true, Close: true, Tension: 0.65, SimplifyTolerance: 1500, Text: "smooth",
+	}); err != nil {
+		return err
+	}
+	group, err := s1.AddGroup(pptx.GroupSpec{ShapeIDs: []pptx.ShapeID{g1.ID(), g2.ID()}, Name: "Grouped", AltText: "group sample"})
+	if err != nil {
+		return err
+	}
+	custom, err := s1.AddCustomShape(pptx.CustomShapeSpec{
+		X: 4300000, Y: 1000000, Width: 3000000, Height: 2000000,
+		Guides: []pptx.GeomGuide{{Name: "g1", Fmla: "val 50000"}},
+		Paths: []pptx.GeomPath{{Commands: []pptx.PathCommand{
+			{Kind: "moveTo", Points: []pptx.Point{{X: 0, Y: 0}}},
+			{Kind: "lnTo", Points: []pptx.Point{{X: 3000000, Y: 0}}},
+			{Kind: "arcTo", Points: []pptx.Point{{X: 3000000, Y: 2000000}}, WR: 1000000, HR: 1000000, StartAngle: 0, SwingAngle: 5400000},
+			{Kind: "close"},
+		}}},
+		Text: "custGeom",
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := s1.AddConnector(pptx.ConnectorSpec{
+		X: 4300000, Y: 3400000, Width: 2500000, Height: 0, Geometry: "straightConnector1",
+		StartShapeID: group.ID(), StartSite: 0, EndShapeID: custom.ID(), EndSite: 0,
+		Line: &pptx.LineSpec{Width: 25400, Fill: &pptx.FillSpec{Kind: pptx.FillSolid, Color: pptx.ColorSpec{RGB: "C00000"}}, TailEnd: &pptx.LineEnd{Type: "triangle", Width: "med", Length: "med"}},
+	}); err != nil {
+		return err
+	}
+	pic, err := s1.AddPicture(context.Background(), pptx.BytesMedia(solidPNG(120, 80, 68, 114, 196), "image/png"), pptx.PictureSpec{
+		X: 4300000, Y: 3800000, Width: 2500000, Height: 1600000, Fit: pptx.FitStretch,
+	})
+	if err != nil {
+		return err
+	}
+	if err := pic.SetTransparency(35); err != nil {
+		return err
+	}
+	if err := pic.SetCropGeometry([]pptx.GeomPath{{Commands: []pptx.PathCommand{
+		{Kind: "moveTo", Points: []pptx.Point{{X: 0, Y: 0}}},
+		{Kind: "lnTo", Points: []pptx.Point{{X: 2500000, Y: 0}}},
+		{Kind: "lnTo", Points: []pptx.Point{{X: 0, Y: 1600000}}},
+		{Kind: "close"},
+	}}}); err != nil {
+		return err
+	}
+	if _, err := s2.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartDoughnut, Title: "Doughnut",
+		Categories: []string{"A", "B", "C"},
+		Series:     []pptx.ChartSeries{{Name: "S1", Values: []float64{3, 5, 2}}},
+		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s3, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s3.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartArea, Title: "Area",
+		Categories: []string{"A", "B", "C"},
+		Series:     []pptx.ChartSeries{{Name: "S1", Values: []float64{3, 5, 2}}},
+		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s4, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s4.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartRadar, Title: "Radar",
+		Categories: []string{"A", "B", "C"},
+		Series:     []pptx.ChartSeries{{Name: "S1", Values: []float64{3, 5, 2}}},
+		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s5, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s5.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartBar3D, Title: "Bar 3D",
+		Categories: []string{"A", "B", "C"},
+		Series:     []pptx.ChartSeries{{Name: "S1", Values: []float64{3, 5, 2}}},
+		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s6, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s6.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartScatter, Title: "Scatter",
+		Series: []pptx.ChartSeries{{Name: "S1", XValues: []float64{1, 2, 3, 4}, Values: []float64{2, 5, 1, 6}}},
+		X:      838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s7, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s7.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartBubble, Title: "Bubble",
+		Series: []pptx.ChartSeries{{Name: "S1", XValues: []float64{1, 2, 3, 4}, Values: []float64{2, 5, 1, 6}, BubbleSizes: []float64{2, 3, 4, 2}}},
+		X:      838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s8, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s8.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartBar, Title: "Combo", LegendPosition: "b", LegendHiddenSeries: []int{1}, LegendFontSize: 12, LegendOverlay: true, LegendFontFamily: "Arial",
+		Categories: []string{"A", "B", "C"},
+		Series:     []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}}},
+		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}},
+		AreaSeries: []pptx.ChartSeries{{Name: "area", Values: []float64{2, 3, 1}}},
+		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s9, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s9.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartBar, Title: "Combo Secondary",
+		Categories:    []string{"A", "B", "C"},
+		Series:        []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}}},
+		LineSeries:    []pptx.ChartSeries{{Name: "line", Values: []float64{40, 44, 41}}},
+		SecondaryAxis: true,
+		X:             838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s10, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s10.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartBar, Title: "Stacked", BarGrouping: "stacked",
+		Categories: []string{"A", "B", "C"},
+		Series:     []pptx.ChartSeries{{Name: "s1", Values: []float64{3, 5, 2}}, {Name: "s2", Values: []float64{2, 1, 4}}},
+		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s11, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s11.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartBar, Title: "Area Secondary",
+		Categories:        []string{"A", "B", "C"},
+		Series:            []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}}},
+		AreaSeries:        []pptx.ChartSeries{{Name: "area", Values: []float64{40, 44, 41}}},
+		AreaSecondaryAxis: true,
+		X:                 838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	path := filepath.Join(out, "01-links-custom.pptx")
+	if _, err := p.Save(context.Background(), path, pptx.WithSaveOverwrite(true)); err != nil {
+		return err
+	}
+	fmt.Println("wrote", path)
+	return nil
+}
+
+func solidPNG(w, h int, r, g, b uint8) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{R: r, G: g, B: b, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
+}

@@ -90,6 +90,7 @@ _ = rep // BindReport{...}
 
 | 类别 | 能力 |
 |---|---|
+| **视觉写入** | `SetFill` / `SetLine` / `SetBackground` / `PictureSpec.Crop` / `AddPictureWithSVG` / `Theme().SetFonts/SetColors` / `MasterRef.AddLayout` / `Batch.AddPicture/AddChart` |
 | **创建** | `New()` 内置 4 个标准版式；`AddSlide` / `AddSlideWithPlaceholders` / `NewBatch` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddTable` / `AddAudio` / `AddVideo`；`WithSlideSize`；`MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
 | **文本编辑** | 段落 / Run 对象模型；跨 Run 字面替换（3 种格式策略，字素簇保护，br/字段/链接边界安全）；字体/颜色/字号 patch 与 Reset；文本框属性与 slidenum/datetime 字段 |
 | **图片/媒体** | PNG/JPEG 嵌入与 4 种 Fit 模式（拉伸/Contain/Cover/原尺寸）；媒体内容哈希去重；MP3/WAV/MP4/WebM 纯 Go 探测（时长、签名、容器品牌）；音频播放树与计时计划 |
@@ -163,7 +164,7 @@ SpanPatch 区间替换 + 锚定校验 + 冲突检测，同一变更集整体校�
 │               github.com/F31/go-pptx/v2/pptx              │
 │  Presentation · Slide · Shape · TextFrame · TableShape  │
 │  ChartShape · PictureShape · AudioShape · VideoShape    │
-│  （183 类型 · 149 Stable 方法 · 17 哨兵）               │
+│  （206 类型 · 181 Stable 方法 · 17 哨兵）               │
 └────────────────────────┬────────────────────────────────┘
                          │
 ┌────────────────────────┴────────────────────────────────┐
@@ -206,7 +207,7 @@ SpanPatch 区间替换 + 锚定校验 + 冲突检测，同一变更集整体校�
 ## 包结构
 
 ```text
-pptx/                   公共 SDK 门面（183 类型，149 Stable 方法）
+pptx/                   公共 SDK 门面（206 类型，181 Stable 方法）
 internal/
   opc/                  OPC 包加载、ZIP 索引、关系流、内容类型、原子保存
   xmlstore/             XML 扫描器、节点索引树、命名空间环境、SpanPatch 引擎
@@ -287,13 +288,13 @@ GOOS=js GOARCH=wasm go build -o wasm/site/check.wasm ./cmd/pptx_check
 
 | 指标 | 数值 |
 |---|---|
-| **覆盖率（全仓）** | 84.4% 加权总计 |
-| **覆盖率（pptx 门面）** | 83.2%（门槛 82%） |
+| **覆盖率（全仓）** | 84.3% 加权总计 |
+| **覆盖率（pptx 门面）** | 82.2%（门槛 82%） |
 | **覆盖率（internal 包）** | 15 个包 ≥ 85%，9 个包 ≥ 90% |
 | **CI 门槛** | `scripts/coverage/gate.sh` 强制执行各包门槛 |
 | **语料** | 36 份真实 PPTX 样本 + 3 份公开 LibreOffice 金样 |
 | **L3 兼容** | PowerPoint 16.0 + WPS 12.1：8/8 通过，无修复提示 |
-| **API 表面** | 183 类型 · 56 Stable 段 · 149 方法 · 17 哨兵（golden 锁定） |
+| **API 表面** | 206 类型 · 62 Stable 段 · 181 方法 · 17 哨兵（golden 锁定） |
 | **交叉构建** | `CGO_ENABLED=0`，Linux、`js/wasm`、`wasip1/wasm` |
 | **静态分析** | `go vet` + `gofmt`（默认 + corpus 构建标签） |
 | **依赖方向** | `internal/archlint` 在 CI 中强制 R1-R5 规则 |
@@ -306,7 +307,7 @@ GOOS=js GOARCH=wasm go build -o wasm/site/check.wasm ./cmd/pptx_check
 |---|---|
 | [API 参考](./docs/api-reference.md) | 生成的英文 API 参考（类型、方法、常量） |
 | [架构现状](docs/architecture-current.md) | 当前包布局与依赖方向 |
-| [v2.2 客户端矩阵](./docs/client-compat-matrix-v2.2.md) | PowerPoint/WPS/LibreOffice 生成基线验证 |
+| [v2.4 客户端矩阵](./docs/client-compat-matrix-v2.4.md) | PowerPoint/WPS/LibreOffice 高级对象验证 |
 | [技术白皮书](docs/go-pptx-技术白皮书.md) | 技术白皮书 |
 | [ADR 目录](docs/adr/) | 架构决策记录（ADR-014 到 ADR-030） |
 | [发布说明](docs/) | 各版本发布说明（`RELEASE-NOTES-*.md`） |

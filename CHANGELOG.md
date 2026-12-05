@@ -7,6 +7,54 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 (`// Stable:` / `// Experimental:` godoc tags). The per-type assignment is maintained in
 `docs/v1.0-freeze-list.md`.
 
+## [2.4.0] - 2026-12-04
+
+v2.3 视觉写入：形状填充/线条、页面背景、图片裁剪/SVG、主题/版式写侧与 Batch 媒体/图表。
+纯追加式 API；既有 `Fill()`/`Line()`/`AddPicture` 与 v2.2 Batch 语义不变。
+
+### Added
+
+- **`FillSpec` / `GradientSpec` / `GradientStopSpec` / `LineSpec` / `DashStopSpec`**（Stable 子集）：solid/linear/path gradient + alpha，dash/cap/join/head-tail arrow；`Shape.SetFill` / `Shape.SetLine`。
+- **`BackgroundSpec` / `BackgroundInfo` / `BackgroundImage`**（`BackgroundSpec`/`BackgroundInfo` Stable）：`Slide/LayoutRef/MasterRef.SetBackground` 与继承读取。
+- **`Crop`**：`PictureSpec.Crop` 写显式 `a:srcRect`；支持 PNG/JPEG/GIF/BMP/TIFF/EMF/WMF 头部探测。
+- **`SVGPictureSpec` + `Slide.AddPictureWithSVG`**：SVG + 必选 PNG fallback；安全存储、拒绝 script/foreignObject/外部 href。
+- **`ThemeRef` / `ThemeFonts` / `ThemeColors`**（`ThemeRef` Stable）：主题 major/minor 字体与 12 色写入，保留 `a:fmtScheme`。
+- **`MasterRef` / `LayoutSpec` / `PlaceholderSpec`**（`MasterRef` Stable）：`Presentation.Master/Masters`、`AddLayout`、`RemoveUnusedLayouts`。
+- **`Batch.AddPicture` / `Batch.AddChart`**：与 TextBox/AutoShape/Table 共用一次 MultiPartPlan 提交。
+
+### Fixed
+
+- `internal/document/geometry` 的 `ParseShapeFill` 现在读取真实 OOXML 中 `spPr` 下的直接填充元素，同时兼容旧 `a:fill` 包装夹具。
+
+### Changed
+
+- capability 追加 `fill.write` / `line.write` / `background` / `image.crop` / `image.svg` / `theme.write` / `layout.create` / `batch.media`。
+- `docs/api-reference.md` 与 README 中英文计数同步为 206 types / 62 Stable sections / 181 Stable methods。
+
+### v2.4 高级对象
+
+- **`LinkSpec` + `AutoShape/PictureShape/TextRun.SetLink/Link`**：外部 URL（http/https/mailto/tel）与内部页面跳转；拒绝 javascript/file/vbscript。
+- **`CustomShapeSpec` + `Slide.AddCustomShape`**：`a:custGeom` pathLst（moveTo/lnTo/cubicBezTo/quadBezTo/close）；`MaxCustomPaths` / `MaxCustomPathCommands` 预算。
+- **`GroupSpec` + `Slide.AddGroup` / `GroupShape.Ungroup`**：按 ID 组合顶层形状，保留 z-order 与子坐标；原位解散。
+- **`ConnectorSpec` + `Slide.AddConnector`**：line/straightConnector1/bent/curved 连接符，复用 `LineSpec`；默认 1pt 黑色；支持 `stCxn`/`endCxn` 端点绑定。
+- **`PictureShape.SetCropGeometry`**：`p:pic/a:custGeom` 自定义裁剪；空路径重置 rect。
+- **`PathCommand` arcTo 字段 + `CustomShapeSpec.Guides`**：写 `a:arcTo` 与 `a:gdLst`；`MaxCustomGuides` 预算。
+- **`ChartDoughnut`**：圆环图构建/解析/Canonical（holeSize=50，无轴）。
+- **`ChartArea` / `ChartRadar`**：面积图（standard）与雷达图（marker），写 cat/val 轴。
+- **`ChartBar3D`**：3D 柱（view3D + bar3DChart）；WPS 可能降级为二维。
+- **`ChartScatter` + `ChartSeries.XValues`**：散点图 xVal/yVal + 两个 valAx；工作簿 A 列写 X。
+- **`ChartBubble` + `ChartSeries.BubbleSizes`**：气泡图 bubbleSize + 两个 valAx。
+- **`ChartSpec/ChartData.LineSeries`**：柱+线组合图，共享 cat/val 轴；`SecondaryAxis` 支持次坐标轴。
+- **`ChartSpec/ChartData.AreaSeries`**：柱+面积组合，可与 line overlay 共存。
+- **`ChartSpec/ChartData.BarGrouping`**：clustered/stacked/percentStacked。
+- **`ChartSpec/ChartData.AreaSecondaryAxis`**：面积叠加层次坐标轴。
+- **`FreeformSpec.SimplifyTolerance`**：RDP 点序列简化。
+- **`OLEObjectSpec` + `Slide.AddOLEObject`**：嵌入已有 OLE 复合文档 + 预览图；`LinkTarget` 支持链接 OLE。
+- **`ChartSpec/ChartData.LegendPosition`**：b/tr/l/r/t 图例位置；`LegendHiddenSeries` 逐系列隐藏图例；`LegendFontSize` / `LegendOverlay` / `LegendFontFamily`。
+- **`PictureShape.SetTransparency/Transparency`**：`a:blip/a:alphaModFix` 图片透明度。
+- **`FreeformSpec` + `Slide.AddFreeform`**：页面坐标点自动包围盒/平移，写折线 freeform；`Smooth` 支持 Catmull-Rom 平滑，`Tension` 控制强度。
+- capability 追加 `link.write` / `geometry.custom` / `geometry.freeform` / `group.write` / `connector.write` / `image.crop_geometry` / `image.alpha` / `ole.embed`；ADR-037..063。
+
 ## [2.2.0] - 2026-12-04
 
 v2.2 生成基线：默认标准版式、占位符克隆、创建期尺寸、单事务 Batch 与创建侧富文本。

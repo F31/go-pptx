@@ -92,13 +92,26 @@ type BlipFillInfo struct {
 	SrcLeft, SrcRight, SrcTop, SrcBottom int32
 }
 
-// fillContainer 在形状元素下查找 spPr/a:fill 容器。spPr 不存在返回 nil。
+// fillContainer 在形状元素下查找填充容器。兼容旧测试夹具的
+// spPr/a:fill 包装；真实 OOXML 的 fill 元素直接位于 spPr 下，此时返回
+// spPr 本身，由 ParseShapeFill 跳过非填充子元素。
 func fillContainer(doc *xmlstore.XMLDocument, el *xmlstore.NodeRecord) *xmlstore.NodeRecord {
 	sp := xmlstore.ChildOfKind(doc, el, ooxmlns.PresentationML, "spPr", 0)
 	if sp == nil {
 		return nil
 	}
-	return xmlstore.ChildOfKind(doc, sp, ooxmlns.DrawingML, "fill", 0)
+	if fill := xmlstore.ChildOfKind(doc, sp, ooxmlns.DrawingML, "fill", 0); fill != nil {
+		return fill
+	}
+	return sp
+}
+
+func isFillElement(local string) bool {
+	switch local {
+	case "noFill", "solidFill", "gradFill", "pattFill", "blipFill", "grpFill":
+		return true
+	}
+	return false
 }
 
 // ParseShapeFill 解析 spPr/a:fill 内的首个有意义的填充元素。env/docs
@@ -117,11 +130,16 @@ func ParseShapeFill(doc *xmlstore.XMLDocument, el *xmlstore.NodeRecord,
 	}
 	out := FillInfo{Diagnostics: diags}
 	first := true
+	found := false
 	for _, cid := range fc.Children {
 		c := doc.Node(cid)
 		if c == nil || c.Namespace != ooxmlns.DrawingML {
 			continue
 		}
+		if fc.Local() == "spPr" && !isFillElement(c.Local()) {
+			continue
+		}
+		found = true
 		// 仅第一个语义填充元素生效；其余视为冲突并记 Unknown。
 		if !first {
 			out.Unknown = append(out.Unknown, c.Local())
@@ -153,6 +171,12 @@ func ParseShapeFill(doc *xmlstore.XMLDocument, el *xmlstore.NodeRecord,
 				Message: "unknown fill kind: " + c.Local(),
 			})
 		}
+	}
+	if !found {
+		diags = append(diags, diag.Diagnostic{
+			Code: "fill.spPr.missing", Severity: diag.SeverityWarning,
+			Message: "shape has no spPr/fill; fill not applicable",
+		})
 	}
 	out.Diagnostics = diags
 	return out, diags

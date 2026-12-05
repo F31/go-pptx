@@ -508,13 +508,20 @@ const (
 // buildSpFragment 构造 p:sp 片段。geom：文本框恒 "rect"；自选图形为
 // preset 名。id 为 __SHAPE_ID__ 占位，由 appendSpFragment 分配后替换。
 func buildSpFragment(kind spKind, x, y, cx, cy int64, geom, name, text string, body BodyProps, altText string, decorative bool) (string, error) {
+	prst := geom
+	if kind == spKindTextBox {
+		prst = "rect"
+	}
+	geomXML := `<a:prstGeom prst="` + prst + `"><a:avLst/></a:prstGeom>`
+	return buildSpFragmentWithGeom(kind, x, y, cx, cy, geomXML, name, text, body, altText, decorative)
+}
+
+func buildSpFragmentWithGeom(kind spKind, x, y, cx, cy int64, geomXML, name, text string, body BodyProps, altText string, decorative bool) (string, error) {
 	txBox := ""
 	defName := "Shape "
-	prst := geom
 	if kind == spKindTextBox {
 		txBox = ` txBox="1"`
 		defName = "TextBox "
-		prst = "rect"
 	}
 	if name == "" {
 		name = defName + "__SHAPE_ID__"
@@ -547,9 +554,9 @@ func buildSpFragment(kind spKind, x, y, cx, cy int64, geom, name, text string, b
 	sb.WriteString(intString64(cx))
 	sb.WriteString(`" cy="`)
 	sb.WriteString(intString64(cy))
-	sb.WriteString(`"/></a:xfrm><a:prstGeom prst="`)
-	sb.WriteString(prst)
-	sb.WriteString(`"><a:avLst/></a:prstGeom></p:spPr>`)
+	sb.WriteString(`"/></a:xfrm>`)
+	sb.WriteString(geomXML)
+	sb.WriteString(`</p:spPr>`)
 	// txBody：bodyPr + lstStyle + 段落（Text 按 '\n' 分行，同 SetPlainText
 	// 语义；空文本生成一个空段落，保证 txBody 至少一个 a:p）。
 	bodyPr, err := textpkg.BuildBodyPrFragment("a", body)

@@ -29,13 +29,19 @@ func IsCanonical(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) bool {
 		if cn.Namespace != nsChartML {
 			return false
 		}
-		if !strIn(cn.Local(), "title", "autoTitleDeleted", "plotArea", "plotVisOnly", "dispBlanksAs") {
+		if !strIn(cn.Local(), "title", "autoTitleDeleted", "view3D", "plotArea", "legend", "plotVisOnly", "dispBlanksAs") {
 			return false
 		}
 		chartKids[cn.Local()]++
 	}
 	if chartKids["plotArea"] != 1 || chartKids["title"] > 1 || chartKids["autoTitleDeleted"] > 1 ||
-		chartKids["plotVisOnly"] > 1 || chartKids["dispBlanksAs"] > 1 {
+		chartKids["plotVisOnly"] > 1 || chartKids["dispBlanksAs"] > 1 || chartKids["view3D"] > 1 || chartKids["legend"] > 1 {
+		return false
+	}
+	if legend := childOfKind(doc, chart, nsChartML, "legend", 0); legend != nil && !CanonicalLegend(doc, legend) {
+		return false
+	}
+	if v := childOfKind(doc, chart, nsChartML, "view3D", 0); v != nil && !CanonicalView3D(doc, v) {
 		return false
 	}
 	// 标题子树：仅 c:tx/c:overlay + a: 富文本骨架。
@@ -48,9 +54,9 @@ func IsCanonical(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) bool {
 	if plotArea == nil {
 		return false
 	}
-	// plotArea：至多一个 c:layout，恰好一个受限图表组，柱/折线需成对轴
-	// （catAx/dateAx/valAx）。允许 dateAx 替代 catAx（CHART-02 R 档）。
-	var plot *xmlstore.NodeRecord
+	// plotArea：至多一个 c:layout，一个受限图表组（或 bar+line 组合），
+	// 柱/折线需成对轴（catAx/dateAx/valAx）。允许 dateAx 替代 catAx。
+	var plots []*xmlstore.NodeRecord
 	axCount := map[string]int{}
 	for _, cid := range plotArea.Children {
 		cn := doc.Node(cid)
@@ -64,18 +70,19 @@ func IsCanonical(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) bool {
 			}
 		case "catAx", "dateAx", "valAx":
 			axCount[cn.Local()]++
-		case "barChart", "lineChart", "pieChart":
-			if plot != nil {
-				return false // 多图表组（组合图）非规范
-			}
-			plot = cn
+		case "barChart", "lineChart", "pieChart", "doughnutChart", "areaChart", "radarChart", "bar3DChart", "scatterChart", "bubbleChart":
+			plots = append(plots, cn)
 		default:
 			return false
 		}
 	}
-	if plot == nil {
+	if len(plots) == 0 || len(plots) > 3 {
 		return false
 	}
+	if len(plots) == 2 {
+		return canonicalCombo(doc, plots, axCount, plotArea)
+	}
+	plot := plots[0]
 	typ, _ := ChartTypeFromPlot(plot.Local())
 	axIDCount := 0
 	serCount := 0
@@ -93,16 +100,7 @@ func IsCanonical(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) bool {
 		case "axId":
 			axIDCount++
 		default:
-			allowed := false
-			switch typ {
-			case ChartBar:
-				allowed = strIn(cn.Local(), "barDir", "grouping", "varyColors", "gapWidth", "dLbls")
-			case ChartLine:
-				allowed = strIn(cn.Local(), "grouping", "varyColors", "marker", "dLbls")
-			case ChartPie:
-				allowed = strIn(cn.Local(), "varyColors", "firstSliceAng", "dLbls")
-			}
-			if !allowed {
+			if !plotChildAllowed(typ, cn.Local()) {
 				return false
 			}
 		}
@@ -111,13 +109,17 @@ func IsCanonical(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) bool {
 		return false
 	}
 	switch typ {
-	case ChartBar, ChartLine:
+	case ChartBar, ChartLine, ChartArea, ChartRadar, ChartBar3D:
 		// 类别（catAx）或日期（dateAx）恰好 1，valAx 恰好 1。
 		catAxes := axCount["catAx"] + axCount["dateAx"]
 		if axIDCount != 2 || catAxes != 1 || axCount["valAx"] != 1 {
 			return false
 		}
-	case ChartPie:
+	case ChartScatter, ChartBubble:
+		if axIDCount != 2 || axCount["catAx"] != 0 || axCount["dateAx"] != 0 || axCount["valAx"] != 2 {
+			return false
+		}
+	case ChartPie, ChartDoughnut:
 		if axIDCount != 0 || axCount["catAx"] != 0 || axCount["dateAx"] != 0 || axCount["valAx"] != 0 {
 			return false
 		}
@@ -132,6 +134,104 @@ func IsCanonical(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) bool {
 		ax := childOfKind(doc, plotArea, nsChartML, lk, 0)
 		if ax != nil && !CanonicalAxExtensions(doc, ax, false) {
 			return false
+		}
+	}
+	return true
+}
+
+func plotChildAllowed(typ ChartType, local string) bool {
+	switch typ {
+	case ChartBar:
+		return strIn(local, "barDir", "grouping", "varyColors", "gapWidth", "dLbls")
+	case ChartLine:
+		return strIn(local, "grouping", "varyColors", "marker", "dLbls")
+	case ChartPie:
+		return strIn(local, "varyColors", "firstSliceAng", "dLbls")
+	case ChartDoughnut:
+		return strIn(local, "varyColors", "firstSliceAng", "holeSize", "dLbls")
+	case ChartArea:
+		return strIn(local, "grouping", "varyColors", "dLbls")
+	case ChartRadar:
+		return strIn(local, "radarStyle", "varyColors", "dLbls")
+	case ChartBar3D:
+		return strIn(local, "barDir", "grouping", "varyColors", "gapWidth", "gapDepth", "shape", "dLbls")
+	case ChartScatter:
+		return strIn(local, "scatterStyle", "varyColors", "dLbls")
+	case ChartBubble:
+		return strIn(local, "varyColors", "bubbleScale", "showNegBubbles", "dLbls")
+	}
+	return false
+}
+
+func canonicalCombo(doc *xmlstore.XMLDocument, plots []*xmlstore.NodeRecord, axCount map[string]int, plotArea *xmlstore.NodeRecord) bool {
+	var bar *xmlstore.NodeRecord
+	var overlays []*xmlstore.NodeRecord
+	for _, p := range plots {
+		switch p.Local() {
+		case "barChart":
+			if bar != nil {
+				return false
+			}
+			bar = p
+		case "lineChart", "areaChart":
+			overlays = append(overlays, p)
+		default:
+			return false
+		}
+	}
+	if bar == nil || len(overlays) == 0 || len(overlays) > 2 {
+		return false
+	}
+	serCount := 0
+	all := append([]*xmlstore.NodeRecord{bar}, overlays...)
+	for _, p := range all {
+		typ, _ := ChartTypeFromPlot(p.Local())
+		axID := 0
+		for _, cid := range p.Children {
+			cn := doc.Node(cid)
+			if cn.Namespace != nsChartML {
+				return false
+			}
+			switch cn.Local() {
+			case "ser":
+				serCount++
+				if !CanonicalSer(doc, cn, typ) {
+					return false
+				}
+			case "axId":
+				axID++
+			default:
+				if !plotChildAllowed(typ, cn.Local()) {
+					return false
+				}
+			}
+		}
+		if axID != 2 {
+			return false
+		}
+	}
+	if serCount == 0 {
+		return false
+	}
+	cats := axCount["catAx"] + axCount["dateAx"]
+	vals := axCount["valAx"]
+	if !(cats == 1 && vals == 1) && !(cats == 2 && vals == 2) {
+		return false
+	}
+	for _, cid := range plotArea.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsChartML {
+			return false
+		}
+		switch cn.Local() {
+		case "valAx":
+			if !CanonicalAxExtensions(doc, cn, true) {
+				return false
+			}
+		case "catAx", "dateAx":
+			if !CanonicalAxExtensions(doc, cn, false) {
+				return false
+			}
 		}
 	}
 	return true
@@ -166,6 +266,80 @@ func CanonicalAxExtensions(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord, a
 	return true
 }
 
+// CanonicalLegend 校验 legend 子元素白名单。
+func CanonicalLegend(doc *xmlstore.XMLDocument, legend *xmlstore.NodeRecord) bool {
+	for _, cid := range legend.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsChartML {
+			return false
+		}
+		switch cn.Local() {
+		case "legendPos":
+			v, _ := cn.Attr("", "val")
+			if !strIn(v, "b", "tr", "l", "r", "t") {
+				return false
+			}
+		case "overlay":
+		case "legendEntry":
+			idx := childOfKind(doc, cn, nsChartML, "idx", 0)
+			del := childOfKind(doc, cn, nsChartML, "delete", 0)
+			if idx == nil || del == nil {
+				return false
+			}
+		case "txPr":
+			if !CanonicalLegendTxPr(doc, cn) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func CanonicalLegendTxPr(doc *xmlstore.XMLDocument, tx *xmlstore.NodeRecord) bool {
+	for _, cid := range tx.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsDrawingML || !strIn(cn.Local(), "bodyPr", "lstStyle", "p") {
+			return false
+		}
+		if cn.Local() == "p" {
+			for _, pid := range cn.Children {
+				pn := doc.Node(pid)
+				if pn.Namespace != nsDrawingML || !strIn(pn.Local(), "pPr", "endParaRPr") {
+					return false
+				}
+				if pn.Local() == "pPr" {
+					for _, did := range pn.Children {
+						dn := doc.Node(did)
+						if dn.Namespace != nsDrawingML || dn.Local() != "defRPr" {
+							return false
+						}
+						for _, rid := range dn.Children {
+							rn := doc.Node(rid)
+							if rn.Namespace != nsDrawingML || rn.Local() != "latin" {
+								return false
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+// CanonicalView3D 校验 3D 视图子元素白名单。
+func CanonicalView3D(doc *xmlstore.XMLDocument, v *xmlstore.NodeRecord) bool {
+	for _, cid := range v.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsChartML || !strIn(cn.Local(), "rotX", "rotY", "depthPercent", "rAngAx") {
+			return false
+		}
+	}
+	return true
+}
+
 // CanonicalSer 校验系列子元素是否规范（按类型的白名单）。
 // CHART-02：扩展接受 trendline / errBars。
 func CanonicalSer(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, typ ChartType) bool {
@@ -176,6 +350,12 @@ func CanonicalSer(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, typ Chart
 		}
 		ok := strIn(cn.Local(), "idx", "order", "tx", "cat", "val", "trendline", "errBars")
 		if typ == ChartLine && cn.Local() == "smooth" {
+			ok = true
+		}
+		if typ == ChartScatter && (cn.Local() == "xVal" || cn.Local() == "yVal") {
+			ok = true
+		}
+		if typ == ChartBubble && (cn.Local() == "xVal" || cn.Local() == "yVal" || cn.Local() == "bubbleSize") {
 			ok = true
 		}
 		if !ok {

@@ -107,9 +107,17 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		}
 	}
 	if plot == nil {
-		return ChartData{}, &BuildError{Op: "ParseChartSpace", Message: "no supported chart group (bar/line/pie)", Sentinel: ErrUnsupportedFormat}
+		return ChartData{}, &BuildError{Op: "ParseChartSpace", Message: "no supported chart group (bar/line/pie/doughnut/area/radar/bar3D/scatter/bubble)", Sentinel: ErrUnsupportedFormat}
 	}
 	cd.Type, _ = ChartTypeFromPlot(plot.Local())
+	if cd.Type == ChartBar || cd.Type == ChartBar3D {
+		for _, c := range plot.Children {
+			cn := doc.Node(c)
+			if cn.Namespace == nsChartML && cn.Local() == "grouping" {
+				cd.BarGrouping, _ = cn.Attr("", "val")
+			}
+		}
+	}
 	// plot 与原 chart.go 行为锁死：仅读首个受限组，组合图其余 group 忽略。
 	// 图表级 c:dLbls 是**图表组**的子元素（barChart/lineChart/pieChart），
 	// 不是 c:plotArea 的直接子元素（与 build 侧对称）。
@@ -130,7 +138,15 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		if cat, ok := SerCategories(doc, cn); ok && len(cd.Categories) == 0 {
 			cd.Categories = cat
 		}
-		cs.Values = SerValues(doc, cn)
+		if cd.Type == ChartScatter || cd.Type == ChartBubble {
+			cs.XValues = SerNumeric(doc, cn, "xVal")
+			cs.Values = SerNumeric(doc, cn, "yVal")
+			if cd.Type == ChartBubble {
+				cs.BubbleSizes = SerNumeric(doc, cn, "bubbleSize")
+			}
+		} else {
+			cs.Values = SerValues(doc, cn)
+		}
 		if tr := childOfKind(doc, cn, nsChartML, "trendline", 0); tr != nil {
 			cs.Trendline = ParseChartTrendline(doc, tr)
 		}
@@ -139,8 +155,120 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		}
 		cd.Series = append(cd.Series, cs)
 	}
+	if cd.Type == ChartBar {
+		for _, c := range plotArea.Children {
+			cn := doc.Node(c)
+			if cn.Namespace != nsChartML || cn.Local() != "lineChart" {
+				continue
+			}
+			for _, sc := range cn.Children {
+				sn := doc.Node(sc)
+				if sn.Namespace != nsChartML || sn.Local() != "ser" {
+					continue
+				}
+				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
+				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
+					cs.Trendline = ParseChartTrendline(doc, tr)
+				}
+				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
+					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				cd.LineSeries = append(cd.LineSeries, cs)
+			}
+		}
+	}
+	if cd.Type == ChartBar {
+		for _, c := range plotArea.Children {
+			cn := doc.Node(c)
+			if cn.Namespace != nsChartML || cn.Local() != "areaChart" {
+				continue
+			}
+			for _, sc := range cn.Children {
+				sn := doc.Node(sc)
+				if sn.Namespace != nsChartML || sn.Local() != "ser" {
+					continue
+				}
+				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
+				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
+					cs.Trendline = ParseChartTrendline(doc, tr)
+				}
+				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
+					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				cd.AreaSeries = append(cd.AreaSeries, cs)
+			}
+		}
+	}
+	if cd.Type == ChartBar {
+		barID := firstAxID(doc, plot)
+		for _, c := range plotArea.Children {
+			cn := doc.Node(c)
+			if cn.Namespace != nsChartML {
+				continue
+			}
+			switch cn.Local() {
+			case "lineChart":
+				cd.SecondaryAxis = firstAxID(doc, cn) != barID
+			case "areaChart":
+				cd.AreaSecondaryAxis = firstAxID(doc, cn) != barID
+			}
+		}
+	}
+	if legend := childOfKind(doc, chart, nsChartML, "legend", 0); legend != nil {
+		if pos := childOfKind(doc, legend, nsChartML, "legendPos", 0); pos != nil {
+			cd.LegendPosition, _ = pos.Attr("", "val")
+		}
+		for _, c := range legend.Children {
+			cn := doc.Node(c)
+			if cn.Namespace != nsChartML || cn.Local() != "legendEntry" {
+				continue
+			}
+			idxNode := childOfKind(doc, cn, nsChartML, "idx", 0)
+			delNode := childOfKind(doc, cn, nsChartML, "delete", 0)
+			if idxNode == nil || delNode == nil {
+				continue
+			}
+			idxRaw, _ := idxNode.Attr("", "val")
+			del, _ := delNode.Attr("", "val")
+			idx, err := strconv.Atoi(idxRaw)
+			if err == nil && idx >= 0 && (del == "1" || del == "true") {
+				cd.LegendHiddenSeries = append(cd.LegendHiddenSeries, idx)
+			}
+		}
+		if ov := childOfKind(doc, legend, nsChartML, "overlay", 0); ov != nil {
+			v, _ := ov.Attr("", "val")
+			cd.LegendOverlay = v == "1" || v == "true"
+		}
+		if tx := childOfKind(doc, legend, nsChartML, "txPr", 0); tx != nil {
+			if p := childOfKind(doc, tx, nsDrawingML, "p", 0); p != nil {
+				if pPr := childOfKind(doc, p, nsDrawingML, "pPr", 0); pPr != nil {
+					if rPr := childOfKind(doc, pPr, nsDrawingML, "defRPr", 0); rPr != nil {
+						if sz, ok := rPr.Attr("", "sz"); ok {
+							if n, err := strconv.Atoi(sz); err == nil {
+								cd.LegendFontSize = n / 100
+							}
+						}
+						if latin := childOfKind(doc, rPr, nsDrawingML, "latin", 0); latin != nil {
+							cd.LegendFontFamily, _ = latin.Attr("", "typeface")
+						}
+					}
+				}
+			}
+		}
+	}
 	cd.Axes = ParseChartAxes(doc, plotArea)
 	return cd, nil
+}
+
+func firstAxID(doc *xmlstore.XMLDocument, plot *xmlstore.NodeRecord) string {
+	for _, c := range plot.Children {
+		cn := doc.Node(c)
+		if cn.Namespace == nsChartML && cn.Local() == "axId" {
+			v, _ := cn.Attr("", "val")
+			return v
+		}
+	}
+	return ""
 }
 
 // ParseChartDLbls 读回图表级 c:dLbls。
@@ -384,6 +512,31 @@ func SerValues(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord) []float64 {
 	return out
 }
 
+// SerNumeric 读 c:ser 下指定容器（val/xVal/yVal）的数值序列。
+func SerNumeric(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, local string) []float64 {
+	val := childOfKind(doc, ser, nsChartML, local, 0)
+	if val == nil {
+		return nil
+	}
+	var pts []string
+	if ref := childOfKind(doc, val, nsChartML, "numRef", 0); ref != nil {
+		if cache := childOfKind(doc, ref, nsChartML, "numCache", 0); cache != nil {
+			pts = CachePoints(doc, cache)
+		}
+	} else if lit := childOfKind(doc, val, nsChartML, "numLit", 0); lit != nil {
+		pts = CachePoints(doc, lit)
+	}
+	out := make([]float64, 0, len(pts))
+	for _, p := range pts {
+		if f, err := strconv.ParseFloat(p, 64); err == nil {
+			out = append(out, f)
+		} else {
+			out = append(out, 0)
+		}
+	}
+	return out
+}
+
 // maxCachePoints 是单个 c:strCache/numCache/strLit/numLit 接受的 c:pt 位置上界。
 //
 // 必要性：@idx 完全由文件内容决定，而回填需要 make([]string, max+1) 的稠密切片，
@@ -452,6 +605,18 @@ func ChartTypeFromPlot(local string) (ChartType, bool) {
 		return ChartLine, true
 	case "pieChart":
 		return ChartPie, true
+	case "doughnutChart":
+		return ChartDoughnut, true
+	case "areaChart":
+		return ChartArea, true
+	case "radarChart":
+		return ChartRadar, true
+	case "bar3DChart":
+		return ChartBar3D, true
+	case "scatterChart":
+		return ChartScatter, true
+	case "bubbleChart":
+		return ChartBubble, true
 	}
 	return 0, false
 }

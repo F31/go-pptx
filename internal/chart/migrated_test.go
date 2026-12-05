@@ -19,9 +19,15 @@ const testChartNS = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 
 func TestChartTypeFromPlotMapping(t *testing.T) {
 	for typ, want := range map[ChartType]string{
-		ChartBar:  "barChart",
-		ChartLine: "lineChart",
-		ChartPie:  "pieChart",
+		ChartBar:      "barChart",
+		ChartLine:     "lineChart",
+		ChartPie:      "pieChart",
+		ChartDoughnut: "doughnutChart",
+		ChartArea:     "areaChart",
+		ChartRadar:    "radarChart",
+		ChartBar3D:    "bar3DChart",
+		ChartScatter:  "scatterChart",
+		ChartBubble:   "bubbleChart",
 	} {
 		if got := typ.PlotElement(); got != want {
 			t.Fatalf("plotElement(%d) = %q, want %q", typ, got, want)
@@ -33,7 +39,7 @@ func TestChartTypeFromPlotMapping(t *testing.T) {
 	if ChartType(99).PlotElement() != "" {
 		t.Fatal("unknown plotElement not empty")
 	}
-	if _, ok := ChartTypeFromPlot("areaChart"); ok {
+	if _, ok := ChartTypeFromPlot("treemapChart"); ok {
 		t.Fatal("unknown plot matched")
 	}
 }
@@ -156,7 +162,8 @@ func TestIsCanonicalBranches(t *testing.T) {
 	}{
 		{"canonical-bar", chart, true},
 		{"canonical-line", `<c:chart><c:plotArea>` + line + axes + `</c:plotArea></c:chart>`, true},
-		{"canonical-pie", `<c:chart><c:plotArea>` + pie + `</c:plotArea></c:chart>`, true},
+		{"canonical-scatter", `<c:chart><c:plotArea><c:scatterChart><c:scatterStyle val="lineMarker"/>` + strings.ReplaceAll(strings.ReplaceAll(ser, `<c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>a</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val>`, `<c:xVal><c:numRef><c:numCache><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:xVal><c:yVal>`), `</c:val>`, `</c:yVal>`) + `<c:axId val="1"/><c:axId val="2"/></c:scatterChart><c:valAx><c:axId val="1"/></c:valAx><c:valAx><c:axId val="2"/></c:valAx></c:plotArea></c:chart>`, true},
+		{"scatter-catAx", `<c:chart><c:plotArea><c:scatterChart><c:scatterStyle val="lineMarker"/>` + strings.ReplaceAll(strings.ReplaceAll(ser, `<c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>a</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val>`, `<c:xVal><c:numRef><c:numCache><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:xVal><c:yVal>`), `</c:val>`, `</c:yVal>`) + `<c:axId val="1"/><c:axId val="2"/></c:scatterChart>` + axes + `</c:plotArea></c:chart>`, false},
 		{"extra-chartSpace-child", chart + `<c:foo xmlns:c="` + testChartNS + `"/>`, false},
 		{"non-chartML-child", `<c:chart><c:plotArea><x:x xmlns:x="urn:x"/></c:plotArea></c:chart>`, false},
 		{"missing-plotArea", `<c:chart/>`, false},

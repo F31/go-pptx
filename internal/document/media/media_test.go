@@ -3,8 +3,11 @@ package media
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -184,8 +187,12 @@ func TestSniffAndProbeImage(t *testing.T) {
 	if _, err := SniffImage([]byte{0xff, 0xd8, 0xff, 0x00}); !errors.Is(err, errs.ErrInvalidArgument) {
 		t.Errorf("corrupt jpeg err = %v", err)
 	}
+	// 截断 GIF 魔数：结构损坏 → ErrInvalidArgument。
+	if _, err := SniffImage([]byte("GIF89a...")); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Errorf("gif truncated err = %v", err)
+	}
 	// 不支持的格式。
-	if _, err := SniffImage([]byte("GIF89a...")); !errors.Is(err, errs.ErrUnsupportedFormat) {
+	if _, err := SniffImage([]byte("not an image")); !errors.Is(err, errs.ErrUnsupportedFormat) {
 		t.Errorf("unsupported err = %v", err)
 	}
 	// ProbeImage：声明不匹配。
@@ -211,5 +218,140 @@ func TestImageTypeEqual(t *testing.T) {
 	}
 	if !ImageTypeEqual(" image/png ", "image/png") {
 		t.Error("trim should apply")
+	}
+}
+
+func TestSniffImage_ExtendedFormats(t *testing.T) {
+	// GIF
+	var gifBuf bytes.Buffer
+	pal := image.NewPaletted(image.Rect(0, 0, 3, 4), []color.Color{color.Black, color.White})
+	if err := gif.Encode(&gifBuf, pal, nil); err != nil {
+		t.Fatalf("gif encode: %v", err)
+	}
+	k, err := SniffImage(gifBuf.Bytes())
+	if err != nil || k.CT != "image/gif" || k.Ext != "gif" || k.Width != 3 || k.Hgt != 4 {
+		t.Fatalf("gif kind = %+v err=%v", k, err)
+	}
+	// BMP
+	bmp := make([]byte, 26)
+	copy(bmp, "BM")
+	binary.LittleEndian.PutUint32(bmp[18:22], 10)
+	binary.LittleEndian.PutUint32(bmp[22:26], 20)
+	kb, err := SniffImage(bmp)
+	if err != nil || kb.CT != "image/bmp" || kb.Width != 10 || kb.Hgt != 20 {
+		t.Fatalf("bmp kind = %+v err=%v", kb, err)
+	}
+	// TIFF
+	ti := make([]byte, 38)
+	copy(ti, []byte{'I', 'I', 42, 0})
+	binary.LittleEndian.PutUint32(ti[4:8], 8)
+	binary.LittleEndian.PutUint16(ti[8:10], 2)
+	binary.LittleEndian.PutUint16(ti[10:12], 256)
+	binary.LittleEndian.PutUint16(ti[12:14], 4)
+	binary.LittleEndian.PutUint32(ti[14:18], 1)
+	binary.LittleEndian.PutUint32(ti[18:22], 11)
+	binary.LittleEndian.PutUint16(ti[22:24], 257)
+	binary.LittleEndian.PutUint16(ti[24:26], 4)
+	binary.LittleEndian.PutUint32(ti[26:30], 1)
+	binary.LittleEndian.PutUint32(ti[30:34], 12)
+	kt, err := SniffImage(ti)
+	if err != nil || kt.CT != "image/tiff" || kt.Width != 11 || kt.Hgt != 12 {
+		t.Fatalf("tiff kind = %+v err=%v", kt, err)
+	}
+	// EMF
+	emf := make([]byte, 44)
+	binary.LittleEndian.PutUint32(emf[0:4], 1)
+	copy(emf[40:44], " EMF")
+	binary.LittleEndian.PutUint32(emf[8:12], 0)
+	binary.LittleEndian.PutUint32(emf[12:16], 0)
+	binary.LittleEndian.PutUint32(emf[16:20], 21)
+	binary.LittleEndian.PutUint32(emf[20:24], 22)
+	ke, err := SniffImage(emf)
+	if err != nil || ke.CT != "image/emf" || ke.Width != 21 || ke.Hgt != 22 {
+		t.Fatalf("emf kind = %+v err=%v", ke, err)
+	}
+	// WMF placeable header
+	wmf := make([]byte, 18)
+	binary.LittleEndian.PutUint32(wmf[0:4], 0x9AC6CDD7)
+	binary.LittleEndian.PutUint16(wmf[6:8], 0)
+	binary.LittleEndian.PutUint16(wmf[8:10], 0)
+	binary.LittleEndian.PutUint16(wmf[10:12], 31)
+	binary.LittleEndian.PutUint16(wmf[12:14], 32)
+	kw, err := SniffImage(wmf)
+	if err != nil || kw.CT != "image/wmf" || kw.Width != 31 || kw.Hgt != 32 {
+		t.Fatalf("wmf kind = %+v err=%v", kw, err)
+	}
+}
+
+func TestSniffImage_InvalidExtendedHeaders(t *testing.T) {
+	if _, err := SniffImage([]byte("BM")); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Fatalf("truncated bmp err = %v", err)
+	}
+	if _, err := SniffImage([]byte{'I', 'I', 42, 0, 8, 0, 0, 0}); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Fatalf("empty tiff err = %v", err)
+	}
+	if _, err := SniffImage([]byte{1, 0, 0, 0}); !errors.Is(err, errs.ErrUnsupportedFormat) {
+		t.Fatalf("junk err = %v", err)
+	}
+}
+
+func TestSniffImage_CoverageBranches(t *testing.T) {
+	// BMP zero width
+	bmp := make([]byte, 26)
+	copy(bmp, "BM")
+	binary.LittleEndian.PutUint16(bmp[18:20], 0)
+	binary.LittleEndian.PutUint16(bmp[22:24], 1)
+	if _, err := SniffImage(bmp); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Fatalf("bmp zero err = %v", err)
+	}
+	// TIFF bad IFD offset
+	ti := make([]byte, 8)
+	copy(ti, []byte{'I', 'I', 42, 0})
+	binary.LittleEndian.PutUint32(ti[4:8], 1000)
+	if _, err := SniffImage(ti); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Fatalf("tiff offset err = %v", err)
+	}
+	// TIFF truncated IFD
+	ti2 := make([]byte, 10)
+	copy(ti2, []byte{'I', 'I', 42, 0})
+	binary.LittleEndian.PutUint32(ti2[4:8], 8)
+	binary.LittleEndian.PutUint16(ti2[8:10], 1)
+	if _, err := SniffImage(ti2); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Fatalf("tiff truncated err = %v", err)
+	}
+	// TIFF big-endian
+	tbe := make([]byte, 38)
+	copy(tbe, []byte{'M', 'M', 0, 42})
+	binary.BigEndian.PutUint32(tbe[4:8], 8)
+	binary.BigEndian.PutUint16(tbe[8:10], 2)
+	binary.BigEndian.PutUint16(tbe[10:12], 256)
+	binary.BigEndian.PutUint16(tbe[12:14], 4)
+	binary.BigEndian.PutUint32(tbe[14:18], 1)
+	binary.BigEndian.PutUint32(tbe[18:22], 7)
+	binary.BigEndian.PutUint16(tbe[22:24], 257)
+	binary.BigEndian.PutUint16(tbe[24:26], 4)
+	binary.BigEndian.PutUint32(tbe[26:30], 1)
+	binary.BigEndian.PutUint32(tbe[30:34], 8)
+	if k, err := SniffImage(tbe); err != nil || k.Width != 7 || k.Hgt != 8 {
+		t.Fatalf("big-endian tiff = %+v %v", k, err)
+	}
+	// EMF zero bounds
+	emf := make([]byte, 44)
+	binary.LittleEndian.PutUint32(emf[0:4], 1)
+	copy(emf[40:44], " EMF")
+	if _, err := SniffImage(emf); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Fatalf("emf zero err = %v", err)
+	}
+	// WMF zero bounds
+	wmf := make([]byte, 18)
+	binary.LittleEndian.PutUint32(wmf[0:4], 0x9AC6CDD7)
+	if _, err := SniffImage(wmf); !errors.Is(err, errs.ErrInvalidArgument) {
+		t.Fatalf("wmf zero err = %v", err)
+	}
+	// MIME aliases
+	for a, b := range map[string]string{"image/jpg": "image/jpeg", "image/x-ms-bmp": "image/bmp", "image/x-emf": "image/emf", "image/x-wmf": "image/wmf"} {
+		if !ImageTypeEqual(a, b) {
+			t.Errorf("alias %s != %s", a, b)
+		}
 	}
 }

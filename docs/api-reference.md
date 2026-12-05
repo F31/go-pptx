@@ -8,10 +8,10 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 183 |
+| Exported types | 206 |
 | Top-level functions | 40 |
-| Exported methods | 160 |
-| Constants | 151 |
+| Exported methods | 194 |
+| Constants | 164 |
 | Package vars & error sentinels | 18 |
 
 ## Types
@@ -69,9 +69,11 @@ Kind: struct
 **Methods:**
 
 - `func (AutoShape) Kind() ShapeKind`
+- `func (AutoShape) Link() (LinkSpec, error)`
 - `func (AutoShape) Placeholder() (string, uint32, bool)`
 - `func (AutoShape) SetAltText(text string) error`
 - `func (AutoShape) SetDecorative(decorative bool) error`
+- `func (AutoShape) SetLink(spec LinkSpec) error`
 - `func (AutoShape) TextFrame() (*TextFrame, error)`
 
 ### `AutoShapeSpec`
@@ -84,6 +86,18 @@ Kind: struct
 
 **Stability:** Stable
 
+### `BackgroundImage`
+
+Kind: struct
+
+### `BackgroundInfo`
+
+Kind: struct
+
+### `BackgroundSpec`
+
+Kind: struct
+
 ### `Batch`
 
 Kind: struct
@@ -91,6 +105,8 @@ Kind: struct
 **Methods:**
 
 - `func (Batch) AddAutoShape(spec AutoShapeSpec) (ShapeID, error)`
+- `func (Batch) AddChart(ctx context.Context, spec ChartSpec) (ShapeID, error)`
+- `func (Batch) AddPicture(ctx context.Context, src MediaSource, spec PictureSpec) (ShapeID, error)`
 - `func (Batch) AddTable(ctx context.Context, spec TableSpec) (ShapeID, error)`
 - `func (Batch) AddTextBox(spec TextBoxSpec) (ShapeID, error)`
 - `func (Batch) Commit() error`
@@ -350,6 +366,10 @@ Kind: `type`
 
 > A color transform applied to a base color.
 
+### `ConnectorSpec`
+
+Kind: struct
+
 ### `CoreProperties`
 
 Kind: struct
@@ -362,6 +382,10 @@ Alias of `CoreProperties`.
 
 > Patch for updating core properties.
 
+### `Crop`
+
+Kind: struct
+
 ### `CustomPropertyKind`
 
 Kind: `type`
@@ -372,11 +396,19 @@ Kind: struct
 
 > A custom property value (string, bool, integer, datetime, hyperlink).
 
+### `CustomShapeSpec`
+
+Kind: struct
+
 ### `CutOptions`
 
 Kind: struct
 
 > Options for cutting a range of pages.
+
+### `DashStopSpec`
+
+Kind: struct
 
 ### `DefaultWorkbookBuilder`
 
@@ -482,6 +514,10 @@ Kind: `type`
 
 Kind: interface
 
+### `FillSpec`
+
+Kind: struct
+
 ### `FontProperty`
 
 Kind: `type`
@@ -497,6 +533,10 @@ Kind: `type`
 Kind: `type`
 
 > A public font style (font face, size, bold, italic, color).
+
+### `FreeformSpec`
+
+Kind: struct
 
 ### `GeomAdjust`
 
@@ -536,11 +576,19 @@ Kind: `type`
 
 > A gradient fill.
 
+### `GradientSpec`
+
+Kind: struct
+
 ### `GradientStop`
 
 Kind: `type`
 
 > A color stop in a gradient fill.
+
+### `GradientStopSpec`
+
+Kind: struct
 
 ### `GridBorders`
 
@@ -571,6 +619,11 @@ Kind: struct
 
 - `func (GroupShape) Children() ([]Shape, error)`
 - `func (GroupShape) Kind() ShapeKind`
+- `func (GroupShape) Ungroup() error`
+
+### `GroupSpec`
+
+Kind: struct
 
 ### `HandoutMasterInfo`
 
@@ -600,13 +653,19 @@ Kind: struct
 
 **Methods:**
 
+- `func (LayoutRef) Background() (BackgroundInfo, error)`
 - `func (LayoutRef) Name() string`
+- `func (LayoutRef) SetBackground(ctx context.Context, spec BackgroundSpec) error`
 
 ### `LayoutReport`
 
 Kind: struct
 
 ### `LayoutSection`
+
+Kind: struct
+
+### `LayoutSpec`
 
 Kind: struct
 
@@ -624,11 +683,31 @@ Kind: `type`
 
 Kind: interface
 
+### `LineSpec`
+
+Kind: struct
+
 ### `LineStyle`
 
 Kind: `type`
 
 > A shape's line (stroke) style.
+
+### `LinkSpec`
+
+Kind: struct
+
+### `MasterRef`
+
+Kind: struct
+
+**Methods:**
+
+- `func (MasterRef) AddLayout(spec LayoutSpec) (*LayoutRef, error)`
+- `func (MasterRef) Background() (BackgroundInfo, error)`
+- `func (MasterRef) Name() string`
+- `func (MasterRef) PartName() opc.PartName`
+- `func (MasterRef) SetBackground(ctx context.Context, spec BackgroundSpec) error`
 
 ### `MatrixRefKind`
 
@@ -657,6 +736,10 @@ Kind: `type`
 ### `NewOption`
 
 Kind: `type`
+
+### `OLEObjectSpec`
+
+Kind: struct
 
 ### `OpaqueShape`
 
@@ -764,9 +847,14 @@ Kind: struct
 **Methods:**
 
 - `func (PictureShape) Kind() ShapeKind`
+- `func (PictureShape) Link() (LinkSpec, error)`
 - `func (PictureShape) ReplaceImage(ctx context.Context, src MediaSource) error`
 - `func (PictureShape) SetAltText(text string) error`
+- `func (PictureShape) SetCropGeometry(paths []GeomPath) error`
 - `func (PictureShape) SetDecorative(decorative bool) error`
+- `func (PictureShape) SetLink(spec LinkSpec) error`
+- `func (PictureShape) SetTransparency(percent float64) error`
+- `func (PictureShape) Transparency() (float64, error)`
 
 ### `PictureSpec`
 
@@ -783,6 +871,10 @@ Kind: struct
 Kind: struct
 
 > Placeholder metadata of a shape (`p:ph`).
+
+### `PlaceholderSpec`
+
+Kind: struct
 
 ### `PlaybackSpec`
 
@@ -827,9 +919,12 @@ Kind: struct
 - `func (Presentation) DebugVideoXML() string`
 - `func (Presentation) LayoutInfo() (*LayoutReport, error)`
 - `func (Presentation) Layouts() ([]*LayoutRef, error)`
+- `func (Presentation) Master(index int) (*MasterRef, error)`
+- `func (Presentation) Masters() ([]*MasterRef, error)`
 - `func (Presentation) MoveSlide(id SlideID, index int) error`
 - `func (Presentation) PlanTimingSync(_ context.Context, opts TimingSyncOptions) (TimingPlan, error)`
 - `func (Presentation) RemoveSlide(id SlideID) error`
+- `func (Presentation) RemoveUnusedLayouts() (int, error)`
 - `func (Presentation) Revision() uint64`
 - `func (Presentation) Save(ctx context.Context, path string, opts ...SaveOption) (SaveReport, error)`
 - `func (Presentation) SetChartWorkbookBuilder(b ChartWorkbookBuilder) error`
@@ -840,6 +935,7 @@ Kind: struct
 - `func (Presentation) SlideSize() (SlideSize, error)`
 - `func (Presentation) Slides() ([]*Slide, error)`
 - `func (Presentation) SyncTimingToAudio(ctx context.Context, opts TimingSyncOptions) (TimingSyncReport, error)`
+- `func (Presentation) Theme() (*ThemeRef, error)`
 - `func (Presentation) Validate(ctx context.Context, opts ...ValidateOption) ValidationReport`
 - `func (Presentation) Write(ctx context.Context, w io.Writer, opts ...SaveOption) (SaveReport, error)`
 
@@ -935,6 +1031,10 @@ Kind: struct
 
 Kind: `type`
 
+### `SVGPictureSpec`
+
+Kind: struct
+
 ### `SaveOption`
 
 Kind: `type`
@@ -999,13 +1099,20 @@ Kind: struct
 - `func (Slide) AddAutoShape(spec AutoShapeSpec) (*AutoShape, error)`
 - `func (Slide) AddAutoShapePt(spec AutoShapeSpecPt) (*AutoShape, error)`
 - `func (Slide) AddChart(ctx context.Context, spec ChartSpec) (*ChartShape, error)`
+- `func (Slide) AddConnector(spec ConnectorSpec) (*OpaqueShape, error)`
+- `func (Slide) AddCustomShape(spec CustomShapeSpec) (*AutoShape, error)`
+- `func (Slide) AddFreeform(spec FreeformSpec) (*AutoShape, error)`
+- `func (Slide) AddGroup(spec GroupSpec) (*GroupShape, error)`
+- `func (Slide) AddOLEObject(ctx context.Context, spec OLEObjectSpec) (*OpaqueShape, error)`
 - `func (Slide) AddPicture(ctx context.Context, src MediaSource, spec PictureSpec) (*PictureShape, error)`
 - `func (Slide) AddPicturePt(ctx context.Context, src MediaSource, spec PictureSpecPt) (*PictureShape, error)`
+- `func (Slide) AddPictureWithSVG(ctx context.Context, spec SVGPictureSpec) (*PictureShape, error)`
 - `func (Slide) AddTable(ctx context.Context, spec TableSpec) (*TableShape, error)`
 - `func (Slide) AddTextBox(spec TextBoxSpec) (*TextShape, error)`
 - `func (Slide) AddTextBoxPt(spec TextBoxSpecPt) (*TextShape, error)`
 - `func (Slide) AddVideo(ctx context.Context, src MediaSource, spec VideoSpec) (*VideoShape, error)`
 - `func (Slide) AdvanceAfter() (time.Duration, bool, error)` `[Stable]`
+- `func (Slide) Background() (BackgroundInfo, error)`
 - `func (Slide) Clone(policy *ClonePolicy) (*Slide, error)`
 - `func (Slide) EnsureSpeakerNotes() (*TextFrame, error)`
 - `func (Slide) HasTiming() bool`
@@ -1020,6 +1127,7 @@ Kind: struct
 - `func (Slide) RemoveShape(id ShapeID) error`
 - `func (Slide) RemoveTransition() error`
 - `func (Slide) SetAdvanceAfter(d time.Duration) error`
+- `func (Slide) SetBackground(ctx context.Context, spec BackgroundSpec) error`
 - `func (Slide) SetSpeakerNotes(text string) error`
 - `func (Slide) SetTransition(spec TransitionSpec) error`
 - `func (Slide) Shapes() ([]Shape, error)`
@@ -1164,8 +1272,10 @@ Kind: struct
 - `func (TextRun) AdvancedProps() (RunProps, []Diagnostic, error)`
 - `func (TextRun) EffectiveFont(ctx ResolveContext) (ResolvedFont, []Diagnostic, error)`
 - `func (TextRun) ExplicitFont() (FontStyle, error)`
+- `func (TextRun) Link() (LinkSpec, error)`
 - `func (TextRun) ResetFontProperty(prop FontProperty) error`
 - `func (TextRun) SetFont(style FontStyle) error`
+- `func (TextRun) SetLink(spec LinkSpec) error`
 - `func (TextRun) SetText(text string) error`
 - `func (TextRun) Text() (string, error)`
 
@@ -1177,11 +1287,33 @@ Alias of `AutoShape`.
 
 > Alias-shaped handle for a text box (an AutoShape with body text).
 
+### `ThemeColors`
+
+Kind: struct
+
 ### `ThemeFontSlot`
 
 Kind: `type`
 
 > Theme font slot (major / minor).
+
+### `ThemeFontSlots`
+
+Kind: struct
+
+### `ThemeFonts`
+
+Kind: struct
+
+### `ThemeRef`
+
+Kind: struct
+
+**Methods:**
+
+- `func (ThemeRef) PartName() opc.PartName`
+- `func (ThemeRef) SetColors(colors ThemeColors) error`
+- `func (ThemeRef) SetFonts(fonts ThemeFonts) error`
 
 ### `TimingPlan`
 
@@ -1346,13 +1478,19 @@ Kind: struct
 - `CapabilityPlay`
 - `CapabilityPreserve`
 - `CapabilityRender`
+- `ChartArea`
 - `ChartBar`
+- `ChartBar3D`
+- `ChartBubble`
+- `ChartDoughnut`
 - `ChartErrFixed`
 - `ChartErrPercentage`
 - `ChartErrStandardDeviation`
 - `ChartErrStandardError`
 - `ChartLine`
 - `ChartPie`
+- `ChartRadar`
+- `ChartScatter`
 - `ChartTrendExponential`
 - `ChartTrendLinear`
 - `ChartTrendLogarithmic`
@@ -1408,6 +1546,13 @@ Kind: struct
 - `GeometryUnknown`
 - `IconHiddenDuringShow`
 - `IconVisible`
+- `MaxBackgroundMediaBytes`
+- `MaxCustomGuides`
+- `MaxCustomPathCommands`
+- `MaxCustomPaths`
+- `MaxGradientStops`
+- `MaxLayouts`
+- `MaxSVGBytes`
 - `MergeKeepAnchorText`
 - `MergeRejectMultipleText`
 - `PartBand1H`

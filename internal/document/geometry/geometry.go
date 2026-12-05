@@ -100,4 +100,8 @@ type PathCommand struct {
 	// Points 是该命令坐标序列（EMU）。moveTo/lnTo/arcTo 各 1 个；
 	// cubicBezTo 3 个（控制点 1、控制点 2、终点）；quadBezTo 2 个。
 	Points []Point
+	// WR / HR 是 arcTo 的椭圆半径（EMU）。
+	WR, HR EMU
+	// StartAngle / SwingAngle 是 arcTo 的起止角（1/60000 度）。
+	StartAngle, SwingAngle int64
 }

@@ -24,7 +24,7 @@ const (
 )
 
 func baseChartData(typ ChartType) ChartData {
-	return ChartData{
+	cd := ChartData{
 		Type:       typ,
 		Title:      `A&B <营收> «Q»`,
 		Categories: []string{"Q1", "Q2", "Q3"},
@@ -33,13 +33,23 @@ func baseChartData(typ ChartType) ChartData {
 			{Name: "2026", Values: []float64{5, 25, 35}},
 		},
 	}
+	if typ == ChartScatter || typ == ChartBubble {
+		cd.Categories = nil
+		cd.Series[0].XValues = []float64{1, 2, 3}
+		cd.Series[1].XValues = []float64{1.5, 2.5, 3.5}
+	}
+	if typ == ChartBubble {
+		cd.Series[0].BubbleSizes = []float64{2, 3, 4}
+		cd.Series[1].BubbleSizes = []float64{1, 2, 3}
+	}
+	return cd
 }
 
 // TestBuildParseRoundTrip 对三类图表做 build → Index → Parse 往返，
 // 断言类型/标题（实体解码）/类别/系列名/系列值全部保真，且生成的
 // chartSpace 通过本包 canonical 判定（自洽性）。
 func TestBuildParseRoundTrip(t *testing.T) {
-	for _, typ := range []ChartType{ChartBar, ChartLine, ChartPie} {
+	for _, typ := range []ChartType{ChartBar, ChartLine, ChartPie, ChartDoughnut, ChartArea, ChartRadar, ChartBar3D, ChartScatter, ChartBubble} {
 		t.Run(typ.String(), func(t *testing.T) {
 			want := baseChartData(typ)
 			xml, err := BuildChartSpaceXML(want, testSheetName, testCatAxID, testValAxID)
@@ -172,7 +182,7 @@ func TestParseChartSpaceErrors(t *testing.T) {
 		{"missing-chart", `<c:chartSpace xmlns:c="` + testChartNS + `"/>`, ErrUnsupportedFormat},
 		{"missing-plotArea", `<c:chartSpace xmlns:c="` + testChartNS + `"><c:chart/></c:chartSpace>`, ErrUnsupportedFormat},
 		{"no-supported-group",
-			`<c:chartSpace xmlns:c="` + testChartNS + `"><c:chart><c:plotArea><c:areaChart/></c:plotArea></c:chart></c:chartSpace>`,
+			`<c:chartSpace xmlns:c="` + testChartNS + `"><c:chart><c:plotArea><c:treemapChart/></c:plotArea></c:chart></c:chartSpace>`,
 			ErrUnsupportedFormat},
 	}
 	for _, tc := range cases {
@@ -538,5 +548,408 @@ func TestXmlUnescapeEntities(t *testing.T) {
 		if got := xmlUnescape(tc.in); got != tc.want {
 			t.Errorf("xmlUnescape(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestBuildChartSheetScatter(t *testing.T) {
+	book := ChartDataBook{Series: []ChartSeries{{Name: "S", XValues: []float64{1.5, 2.5}, Values: []float64{3, 4}}}}
+	sheet, err := BuildChartSheetXML(book, testSheetName)
+	if err != nil {
+		t.Fatalf("BuildChartSheetXML: %v", err)
+	}
+	for _, want := range []string{`<c r="A2"><v>1.5</v></c>`, `<c r="A3"><v>2.5</v></c>`, `<c r="B3"><v>4</v></c>`} {
+		if !strings.Contains(sheet, want) {
+			t.Errorf("sheet missing %s:\n%s", want, sheet)
+		}
+	}
+}
+
+func TestValidateChartDataScatterLength(t *testing.T) {
+	cd := ChartData{Type: ChartScatter, Series: []ChartSeries{{Name: "S", XValues: []float64{1}, Values: []float64{2, 3}}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected length mismatch error")
+	}
+}
+
+func TestSerNumericBranches(t *testing.T) {
+	xml := `<c:chartSpace xmlns:c="` + testChartNS + `"><c:chart><c:plotArea><c:scatterChart><c:ser>` +
+		`<c:xVal><c:numLit><c:pt idx="0"><c:v>1.5</c:v></c:pt><c:pt idx="1"><c:v>bad</c:v></c:pt></c:numLit></c:xVal>` +
+		`<c:yVal><c:numLit><c:pt idx="0"><c:v>2</c:v></c:pt></c:numLit></c:yVal>` +
+		`</c:ser></c:scatterChart></c:plotArea></c:chart></c:chartSpace>`
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	var serNode *xmlstore.NodeRecord
+	var walk func(n *xmlstore.NodeRecord)
+	walk = func(n *xmlstore.NodeRecord) {
+		if n.Local() == "ser" {
+			serNode = n
+		}
+		for _, cid := range n.Children {
+			walk(doc.Node(cid))
+		}
+	}
+	walk(doc.Root())
+	if serNode == nil {
+		t.Fatal("ser not found")
+	}
+	if got := SerNumeric(doc, serNode, "xVal"); len(got) != 2 || got[0] != 1.5 || got[1] != 0 {
+		t.Fatalf("xVal = %v", got)
+	}
+	if got := SerNumeric(doc, serNode, "missing"); got != nil {
+		t.Fatalf("missing = %v", got)
+	}
+}
+
+func TestCanonicalView3DRejectsUnknownChild(t *testing.T) {
+	doc, err := xmlstore.Index([]byte(`<c:chartSpace xmlns:c="` + testChartNS + `"><c:chart><c:view3D><c:bad/></c:view3D><c:plotArea><c:bar3DChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:val><c:numLit><c:pt idx="0"><c:v>1</c:v></c:pt></c:numLit></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:bar3DChart><c:catAx><c:axId val="1"/></c:catAx><c:valAx><c:axId val="2"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if IsCanonical(doc, doc.Root()) {
+		t.Fatal("view3D with unknown child must be non-canonical")
+	}
+}
+
+func TestValidateChartDataBubbleLength(t *testing.T) {
+	cd := ChartData{Type: ChartBubble, Series: []ChartSeries{{Name: "S", XValues: []float64{1}, Values: []float64{2}, BubbleSizes: []float64{1, 2}}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected bubble size length error")
+	}
+}
+
+func TestBuildParseCombo(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}}}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, "<c:barChart>") || !strings.Contains(xml, "<c:lineChart>") {
+		t.Fatalf("combo plots missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("combo chartSpace is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil {
+		t.Fatalf("ParseChartSpace: %v", err)
+	}
+	if len(got.LineSeries) != 1 || got.LineSeries[0].Name != "line" || len(got.LineSeries[0].Values) != 3 {
+		t.Fatalf("LineSeries = %+v", got.LineSeries)
+	}
+}
+
+func TestValidateChartDataCombo(t *testing.T) {
+	cd := baseChartData(ChartPie)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected non-bar combo rejection")
+	}
+}
+
+func TestCanonicalComboRejects(t *testing.T) {
+	ser := `<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>s</c:v></c:tx><c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>a</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>`
+	bar := `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>` + ser + `<c:axId val="1"/><c:axId val="2"/></c:barChart>`
+	line := `<c:lineChart><c:grouping val="standard"/>` + ser + `<c:axId val="1"/><c:axId val="2"/></c:lineChart>`
+	axes := `<c:catAx><c:axId val="1"/></c:catAx><c:valAx><c:axId val="2"/></c:valAx>`
+	cases := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"valid", `<c:chart><c:plotArea>` + bar + line + axes + `</c:plotArea></c:chart>`, true},
+		{"two-bars", `<c:chart><c:plotArea>` + bar + bar + axes + `</c:plotArea></c:chart>`, false},
+		{"bar-line-no-axid", `<c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>` + ser + `<c:axId val="1"/><c:axId val="2"/></c:barChart><c:lineChart><c:grouping val="standard"/>` + ser + `</c:lineChart>` + axes + `</c:plotArea></c:chart>`, false},
+		{"bad-line-child", `<c:chart><c:plotArea>` + bar + `<c:lineChart><c:grouping val="standard"/><c:bad/>` + ser + `<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes + `</c:plotArea></c:chart>`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := xmlstore.Index([]byte(`<c:chartSpace xmlns:c="` + testChartNS + `">` + tc.body + `</c:chartSpace>`))
+			if err != nil {
+				t.Fatalf("Index: %v", err)
+			}
+			if got := IsCanonical(doc, doc.Root()); got != tc.want {
+				t.Fatalf("IsCanonical = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateChartDataComboLengths(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected combo length error")
+	}
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, math.NaN()}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected combo NaN error")
+	}
+}
+
+func TestBuildParseComboSecondaryAxis(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}}}
+	cd.SecondaryAxis = true
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if strings.Count(xml, "<c:valAx>") != 2 || strings.Count(xml, "<c:catAx>") != 2 {
+		t.Fatalf("secondary axes missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("secondary combo is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || !got.SecondaryAxis || len(got.LineSeries) != 1 {
+		t.Fatalf("Parse = %+v, %v", got, err)
+	}
+}
+
+func TestValidateChartDataSecondaryAxis(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.SecondaryAxis = true
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected SecondaryAxis without LineSeries rejection")
+	}
+}
+
+func TestBuildParseComboArea(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}}}
+	cd.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{3, 2, 1}}}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, "<c:areaChart>") {
+		t.Fatalf("area plot missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("bar+line+area is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || len(got.AreaSeries) != 1 || got.AreaSeries[0].Name != "area" {
+		t.Fatalf("AreaSeries = %+v, %v", got.AreaSeries, err)
+	}
+}
+
+func TestValidateChartDataArea(t *testing.T) {
+	cd := baseChartData(ChartPie)
+	cd.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1, 2, 3}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected non-bar area rejection")
+	}
+}
+
+func TestValidateChartDataAreaLengths(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected area length error")
+	}
+	cd.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1, 2, math.NaN()}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected area NaN error")
+	}
+}
+
+func TestBarGroupingRoundTrip(t *testing.T) {
+	for _, grouping := range []string{"stacked", "percentStacked"} {
+		cd := baseChartData(ChartBar)
+		cd.BarGrouping = grouping
+		xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+		if err != nil {
+			t.Fatalf("Build %s: %v", grouping, err)
+		}
+		if !strings.Contains(xml, `<c:grouping val="`+grouping+`"/>`) {
+			t.Fatalf("grouping %s missing", grouping)
+		}
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("Index: %v", err)
+		}
+		got, err := ParseChartSpace(doc, doc.Root())
+		if err != nil || got.BarGrouping != grouping {
+			t.Fatalf("Parse grouping = %q, %v", got.BarGrouping, err)
+		}
+	}
+}
+
+func TestValidateChartDataBarGrouping(t *testing.T) {
+	cd := baseChartData(ChartPie)
+	cd.BarGrouping = "stacked"
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected non-bar grouping rejection")
+	}
+	cd = baseChartData(ChartBar)
+	cd.BarGrouping = "bad"
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected bad grouping rejection")
+	}
+}
+
+func TestBuildParseAreaSecondaryAxis(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1, 2, 3}}}
+	cd.AreaSecondaryAxis = true
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if strings.Count(xml, "<c:catAx>") != 2 || strings.Count(xml, "<c:valAx>") != 2 {
+		t.Fatalf("secondary axes missing")
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("area secondary is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || !got.AreaSecondaryAxis || len(got.AreaSeries) != 1 {
+		t.Fatalf("Parse = %+v, %v", got, err)
+	}
+}
+
+func TestValidateChartDataAreaSecondaryAxis(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.AreaSecondaryAxis = true
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected area secondary without area rejection")
+	}
+}
+
+func TestChartLegendRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendPosition = "b"
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, `<c:legendPos val="b"/>`) {
+		t.Fatalf("legend missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("legend chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.LegendPosition != "b" {
+		t.Fatalf("LegendPosition = %q, %v", got.LegendPosition, err)
+	}
+}
+
+func TestValidateChartDataLegend(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendPosition = "bad"
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected bad legend position rejection")
+	}
+}
+
+func TestChartLegendEntriesRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendPosition = "r"
+	cd.LegendHiddenSeries = []int{1}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, `<c:legendEntry><c:idx val="1"/><c:delete val="1"/></c:legendEntry>`) {
+		t.Fatalf("legendEntry missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("legend entries chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || len(got.LegendHiddenSeries) != 1 || got.LegendHiddenSeries[0] != 1 {
+		t.Fatalf("LegendHiddenSeries = %+v, %v", got.LegendHiddenSeries, err)
+	}
+}
+
+func TestValidateChartDataLegendEntry(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendHiddenSeries = []int{-1}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected negative legend index rejection")
+	}
+}
+
+func TestChartLegendStyleRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendFontSize = 12
+	cd.LegendOverlay = true
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, `defRPr sz="1200"`) || !strings.Contains(xml, `<c:overlay val="1"/>`) {
+		t.Fatalf("legend style missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("legend style chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.LegendFontSize != 12 || !got.LegendOverlay {
+		t.Fatalf("Parse = %+v, %v", got, err)
+	}
+}
+
+func TestValidateChartDataLegendFontSize(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendFontSize = 401
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected legend font size rejection")
+	}
+}
+
+func TestChartLegendFontFamilyRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendFontFamily = "Arial"
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, `<a:latin typeface="Arial"/>`) {
+		t.Fatalf("legend font missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("legend font chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.LegendFontFamily != "Arial" {
+		t.Fatalf("LegendFontFamily = %q, %v", got.LegendFontFamily, err)
 	}
 }

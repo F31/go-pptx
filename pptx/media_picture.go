@@ -61,14 +61,21 @@ func (m PictureFitMode) String() string {
 	return fmt.Sprintf("PictureFitMode(%d)", int(m))
 }
 
+// Crop 是显式矩形裁剪（千分比 0..100000；四向之和须小于 100000）。
+type Crop struct {
+	Left, Top, Right, Bottom int32
+}
+
 // PictureSpec 描述新增图片（单位：EMU；1 in = 914400，1 pt = 12700）。
 // 位置 (X,Y) 是 spTree 内左上角；Width/Height 对 FitStretch/FitContain/
 // FitCover 必需（>0），FitOriginalSize 忽略。零值 Fit 视为 FitOriginalSize。
+// Crop 非 nil 时写显式 a:srcRect；与 FitCover 互斥。
 type PictureSpec struct {
 	X, Y         int64
 	Width        int64
 	Height       int64
 	Fit          PictureFitMode
+	Crop         *Crop
 	AltText      string
 	IsDecorative bool
 }
@@ -93,14 +100,21 @@ func pictureGeometry(kind imageKind, spec PictureSpec) (int64, int64, int64, int
 		}
 		return nil
 	}
+	if spec.Crop != nil && spec.Fit == FitCover {
+		return 0, 0, 0, 0, "", &OperationError{Op: "AddPicture", Message: "Crop is mutually exclusive with FitCover", Err: ErrInvalidArgument}
+	}
+	explicit, err := cropFragment(spec.Crop)
+	if err != nil {
+		return 0, 0, 0, 0, "", err
+	}
 	switch spec.Fit {
 	case FitOriginalSize:
-		return spec.X, spec.Y, wE, hE, "", nil
+		return spec.X, spec.Y, wE, hE, explicit, nil
 	case FitStretch:
 		if err := needWH(); err != nil {
 			return 0, 0, 0, 0, "", err
 		}
-		return spec.X, spec.Y, spec.Width, spec.Height, "", nil
+		return spec.X, spec.Y, spec.Width, spec.Height, explicit, nil
 	case FitContain:
 		if err := needWH(); err != nil {
 			return 0, 0, 0, 0, "", err
@@ -110,7 +124,7 @@ func pictureGeometry(kind imageKind, spec PictureSpec) (int64, int64, int64, int
 		cy := int64(math.Round(float64(hE) * s))
 		ox := spec.X + (spec.Width-cx)/2
 		oy := spec.Y + (spec.Height-cy)/2
-		return ox, oy, cx, cy, "", nil
+		return ox, oy, cx, cy, explicit, nil
 	case FitCover:
 		if err := needWH(); err != nil {
 			return 0, 0, 0, 0, "", err
@@ -128,30 +142,38 @@ func pictureGeometry(kind imageKind, spec PictureSpec) (int64, int64, int64, int
 	}
 }
 
-// srcRectFragment 生成 a:srcRect 片段；两侧均无裁剪返回空串。
-// 百分比单位为千分之一（ST_Percentage：1 = 0.001%）。
+// cropFragment 生成显式四向 a:srcRect；nil 返回空串。
+func cropFragment(c *Crop) (string, error) {
+	if c == nil {
+		return "", nil
+	}
+	if c.Left < 0 || c.Top < 0 || c.Right < 0 || c.Bottom < 0 ||
+		c.Left+c.Right >= 100000 || c.Top+c.Bottom >= 100000 {
+		return "", &OperationError{Op: "AddPicture", Message: "crop must be non-negative and leave a visible area", Err: ErrInvalidArgument}
+	}
+	return srcRectValues(c.Left, c.Top, c.Right, c.Bottom), nil
+}
+
+// srcRectFragment 生成 FitCover 的对称裁剪片段（左/上，右/下相同）。
 func srcRectFragment(l, t float64) string {
-	pct := func(v float64) int64 {
+	pct := func(v float64) int32 {
 		if v < 0 {
 			return 0
 		}
-		return int64(math.Round(v * 100000))
+		return int32(math.Round(v * 100000))
 	}
-	pl, pt, pr, pb := pct(l), pct(t), pct(l), pct(t)
+	pl, pt := pct(l), pct(t)
 	if pl == 0 && pt == 0 {
 		return ""
 	}
-	var sb strings.Builder
-	sb.WriteString(`<a:srcRect l="`)
-	sb.WriteString(intString64(pl))
-	sb.WriteString(`" t="`)
-	sb.WriteString(intString64(pt))
-	sb.WriteString(`" r="`)
-	sb.WriteString(intString64(pr))
-	sb.WriteString(`" b="`)
-	sb.WriteString(intString64(pb))
-	sb.WriteString(`"/>`)
-	return sb.String()
+	return srcRectValues(pl, pt, pl, pt)
+}
+
+func srcRectValues(l, t, r, b int32) string {
+	return `<a:srcRect l="` + strconv.FormatInt(int64(l), 10) +
+		`" t="` + strconv.FormatInt(int64(t), 10) +
+		`" r="` + strconv.FormatInt(int64(r), 10) +
+		`" b="` + strconv.FormatInt(int64(b), 10) + `"/>`
 }
 
 func intString64(v int64) string { return strconv.FormatInt(v, 10) }
