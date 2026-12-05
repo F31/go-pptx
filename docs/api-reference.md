@@ -9,7 +9,7 @@
 | Item | Count |
 |---|---|
 | Exported types | 221 |
-| Top-level functions | 41 |
+| Top-level functions | 42 |
 | Exported methods | 195 |
 | Constants | 164 |
 | Package vars & error sentinels | 18 |
@@ -1521,6 +1521,7 @@ Kind: struct
 - `func Open(path string, opts ...OpenOption) (*Presentation, error)`
 - `func OpenReader(r io.ReaderAt, size int64, opts ...OpenOption) (*Presentation, error)`
 - `func PartBytes(p *Presentation, name PartName) ([]byte, bool)`
+- `func PartBytesErr(p *Presentation, name PartName) ([]byte, error)`
 - `func PopulateCapabilityDimensions(m *CapabilityManifest)`
 - `func PopulateCapabilityFeatures(m *CapabilityManifest)`
 - `func Pts(v float64) FontSize`

@@ -245,3 +245,90 @@ func TestSavePlanWriteNoDuplicateEntries(t *testing.T) {
 	}
 	_ = data
 }
+
+// rawTestBuildZipDescriptor 用普通 CreateHeader 写源包，触发 data descriptor
+// （Go zip.Writer 对非 raw 条目设置 bit3）。媒体 Part 仍带 marker Extra，
+// 用于区分 raw 直通与流式重压缩。
+func rawTestBuildZipDescriptor(tb testing.TB, mediaSize, mediaCount int) []byte {
+	tb.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	write := func(name string, body []byte) {
+		fh := &zip.FileHeader{Name: name, Method: zip.Store, Extra: append([]byte(nil), rawMarkerExtra...)}
+		w, err := zw.CreateHeader(fh)
+		if err != nil {
+			tb.Fatalf("CreateHeader %s: %v", name, err)
+		}
+		if _, err := w.Write(body); err != nil {
+			tb.Fatalf("write %s: %v", name, err)
+		}
+	}
+	write("[Content_Types].xml", []byte(miniContentTypes(
+		`<Default Extension="bin" ContentType="application/octet-stream"/>`)))
+	write("_rels/.rels", []byte(miniRels(rel("rId1", RelOfficeDocument, "ppt/deck.xml"))))
+	write("ppt/deck.xml", []byte(`<p:presentation xmlns:p="urn:p"/>`))
+	payload := []byte(benchPayload(mediaSize))
+	for i := 0; i < mediaCount; i++ {
+		write(fmt.Sprintf("ppt/media/ds%d.bin", i), payload)
+	}
+	if err := zw.Close(); err != nil {
+		tb.Fatalf("close zip: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestSavePlanWriteTier2RawDataDescriptor(t *testing.T) {
+	data := rawTestBuildZipDescriptor(t, 256<<10, 2)
+	pk, err := Load(bytes.NewReader(data), int64(len(data)), Budget{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	plan, err := BuildSavePlan(pk, &ChangeSet{})
+	if err != nil {
+		t.Fatalf("BuildSavePlan: %v", err)
+	}
+	var out bytes.Buffer
+	if err := plan.Write(pk, &out); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	srcRaw := rawParts(t, data)
+	outRaw := rawParts(t, out.Bytes())
+	used := 0
+	for name, srcFrame := range srcRaw {
+		if !strings.HasSuffix(name, ".bin") {
+			continue
+		}
+		if got := outRaw[name]; !bytes.Equal(got, srcFrame) {
+			t.Errorf("media %s raw frame differs", name)
+		}
+		used++
+	}
+	if used == 0 {
+		t.Fatal("no media parts checked")
+	}
+	zr, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		t.Fatalf("zip.NewReader: %v", err)
+	}
+	rawMedia := 0
+	for _, f := range zr.File {
+		if !strings.HasSuffix(f.Name, ".bin") {
+			continue
+		}
+		if f.Method != zip.Store || !bytes.Contains(f.Extra, rawMarkerExtra) {
+			t.Errorf("media %s did not use raw path: method=%d extra=%q", f.Name, f.Method, f.Extra)
+			continue
+		}
+		rawMedia++
+	}
+	if rawMedia != used {
+		t.Fatalf("raw media = %d, want %d", rawMedia, used)
+	}
+	srcDec := decompressedParts(t, data)
+	outDec := decompressedParts(t, out.Bytes())
+	for name, want := range srcDec {
+		if !bytes.Equal(outDec[name], want) {
+			t.Errorf("part %s decompressed content changed", name)
+		}
+	}
+}

@@ -9,6 +9,16 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 
 ## [Unreleased]
 
+### Added
+
+- **`PartBytesErr`**：返回 Part 原始字节及可分类错误。
+
+### Changed
+
+- **ZIP raw 直通支持 data descriptor**：media Part raw 命中率提升。
+- **组合形状遍历**：段栈路径，消除深层 O(depth²) 分配。
+- **图表解析**：plotArea 单次遍历。
+
 ### Security
 
 - **OPC 实际累计读取预算**：`Budget.MaxTotalBytes` 同时约束实际解压读取量。

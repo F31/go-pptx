@@ -82,3 +82,17 @@ func ExampleNew() {
 	// saved at revision 0, changed parts: 0
 	// slides: 0
 }
+
+// ExamplePartBytesErr 展示如何区分 Part 不存在与读取错误。
+func ExamplePartBytesErr() {
+	p, err := pptx.New()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer p.Close()
+	b, err := pptx.PartBytesErr(p, "/ppt/presentation.xml")
+	fmt.Println(err == nil, len(b) > 0)
+	// Output:
+	// true true
+}

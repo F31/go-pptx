@@ -1,7 +1,6 @@
 package ooxml
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -49,35 +48,56 @@ func SlideShapes(data []byte) ([]ShapeInfo, error) {
 		return nil, nil
 	}
 	var out []ShapeInfo
-	walkGroup(slide.CSld.SpTree, "p:sld/p:cSld/p:spTree", &out)
+	walkGroup(slide.CSld.SpTree, []string{"p:sld", "p:cSld", "p:spTree"}, &out)
 	return out, nil
 }
 
 // walkGroup 收集组合内的全部形状（含递归组合），组内子形状追加到 out。
-func walkGroup(g *schema.P_CT_GroupShape, path string, out *[]ShapeInfo) {
+// path 用段栈传递，只在生成 ShapeInfo.NodePath 时拼接一次，避免深层
+// 组合每层复制整条路径导致 O(depth²) 分配。
+func walkGroup(g *schema.P_CT_GroupShape, path []string, out *[]ShapeInfo) {
 	var iSp, iGrp, iPic, iGf, iCxn int
 	for _, sp := range g.Sp {
 		iSp++
-		*out = append(*out, shapeFrom(sp, fmt.Sprintf("%s/p:sp[%d]", path, iSp)))
+		*out = append(*out, shapeFrom(sp, shapePath(path, "p:sp["+strconv.Itoa(iSp)+"]")))
 	}
 	for _, grp := range g.GrpSp {
 		iGrp++
 		// 组是透明的：不产出组自身，仅内联其子形状（与门面 IR 扁平化一致）。
-		walkGroup(&grp, fmt.Sprintf("%s/p:grpSp[%d]", path, iGrp), out)
+		child := append(path, "p:grpSp["+strconv.Itoa(iGrp)+"]")
+		walkGroup(&grp, child, out)
 	}
 	for _, pic := range g.Pic {
 		iPic++
-		*out = append(*out, shapeFromPic(pic, fmt.Sprintf("%s/p:pic[%d]", path, iPic)))
+		*out = append(*out, shapeFromPic(pic, shapePath(path, "p:pic["+strconv.Itoa(iPic)+"]")))
 	}
 	for _, gf := range g.GraphicFrame {
 		iGf++
-		*out = append(*out, shapeFromGFrame(gf, fmt.Sprintf("%s/p:graphicFrame[%d]", path, iGf)))
+		*out = append(*out, shapeFromGFrame(gf, shapePath(path, "p:graphicFrame["+strconv.Itoa(iGf)+"]")))
 	}
 	for _, cx := range g.CxnSp {
 		iCxn++
-		info := baseFrom(nvCxn(cx.NvCxnSpPr), "connector", fmt.Sprintf("%s/p:cxnSp[%d]", path, iCxn), cx.SpPr)
+		info := baseFrom(nvCxn(cx.NvCxnSpPr), "connector", shapePath(path, "p:cxnSp["+strconv.Itoa(iCxn)+"]"), cx.SpPr)
 		*out = append(*out, info)
 	}
+}
+
+func shapePath(parent []string, leaf string) string {
+	if len(parent) == 0 {
+		return leaf
+	}
+	var b strings.Builder
+	n := len(leaf)
+	for _, p := range parent {
+		n += len(p) + 1
+	}
+	b.Grow(n)
+	for _, p := range parent {
+		b.WriteString(p)
+		b.WriteByte('/')
+	}
+	b.WriteString(leaf)
+	return b.String()
 }
 
 func nv(n *schema.P_CT_ShapeNonVisual) *schema.A_CT_NonVisualDrawingProps {

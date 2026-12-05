@@ -95,6 +95,7 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		return ChartData{}, &BuildError{Op: "ParseChartSpace", Message: "missing c:plotArea", Sentinel: ErrUnsupportedFormat}
 	}
 	var plot *xmlstore.NodeRecord
+	var plots []*xmlstore.NodeRecord
 	for _, c := range plotArea.Children {
 		cn := doc.Node(c)
 		if cn.Namespace != nsChartML {
@@ -104,7 +105,7 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 			if plot == nil {
 				plot = cn
 			}
-			// 组合图（多个图表组）：读取首个受限组，其余忽略。
+			plots = append(plots, cn)
 		}
 	}
 	if plot == nil {
@@ -165,178 +166,39 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		}
 		cd.Series = append(cd.Series, cs)
 	}
-	if cd.Type == ChartLine {
-		for _, c := range plotArea.Children {
-			cn := doc.Node(c)
-			if cn.Namespace != nsChartML || cn.Local() != "lineChart" || cn.ID == plot.ID {
-				continue
-			}
-			cd.SecondaryAxis = true
-			for _, sc := range cn.Children {
-				sn := doc.Node(sc)
-				if sn.Namespace != nsChartML || sn.Local() != "ser" {
-					continue
-				}
-				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
-				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
-					cs.Trendline = ParseChartTrendline(doc, tr)
-				}
-				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
-					cs.ErrorBars = ParseChartErrBars(doc, eb)
-				}
-				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
-					cs.DataLabel = ParseChartDLbls(doc, dl)
-				}
-				if st := parseSeriesStyle(doc, sn); st != nil {
-					cs.Style = st
-				}
-				if mk := parseSeriesMarker(doc, sn); mk != nil {
-					cs.Marker = mk
-				}
-				cd.SecondaryLineSeries = append(cd.SecondaryLineSeries, cs)
-			}
+	barID := firstAxID(doc, plot)
+	areaID := barID
+	for _, cn := range plots {
+		if cn.ID == plot.ID {
+			continue
 		}
-	}
-	if cd.Type == ChartBar {
-		for _, c := range plotArea.Children {
-			cn := doc.Node(c)
-			if cn.Namespace != nsChartML || cn.Local() != "barChart" || cn.ID == plot.ID {
-				continue
-			}
-			for _, sc := range cn.Children {
-				sn := doc.Node(sc)
-				if sn.Namespace != nsChartML || sn.Local() != "ser" {
-					continue
-				}
-				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
-				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
-					cs.Trendline = ParseChartTrendline(doc, tr)
-				}
-				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
-					cs.ErrorBars = ParseChartErrBars(doc, eb)
-				}
-				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
-					cs.DataLabel = ParseChartDLbls(doc, dl)
-				}
-				if st := parseSeriesStyle(doc, sn); st != nil {
-					cs.Style = st
-				}
-				if mk := parseSeriesMarker(doc, sn); mk != nil {
-					cs.Marker = mk
-				}
-				cd.SecondaryBarSeries = append(cd.SecondaryBarSeries, cs)
-			}
-		}
-	}
-	if cd.Type == ChartBar {
-		for _, c := range plotArea.Children {
-			cn := doc.Node(c)
-			if cn.Namespace != nsChartML || cn.Local() != "lineChart" {
-				continue
-			}
-			for _, sc := range cn.Children {
-				sn := doc.Node(sc)
-				if sn.Namespace != nsChartML || sn.Local() != "ser" {
-					continue
-				}
-				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
-				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
-					cs.Trendline = ParseChartTrendline(doc, tr)
-				}
-				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
-					cs.ErrorBars = ParseChartErrBars(doc, eb)
-				}
-				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
-					cs.DataLabel = ParseChartDLbls(doc, dl)
-				}
-				if st := parseSeriesStyle(doc, sn); st != nil {
-					cs.Style = st
-				}
-				if mk := parseSeriesMarker(doc, sn); mk != nil {
-					cs.Marker = mk
-				}
-				cd.LineSeries = append(cd.LineSeries, cs)
-			}
-		}
-	}
-	if cd.Type == ChartArea {
-		areaID := firstAxID(doc, plot)
-		for _, c := range plotArea.Children {
-			cn := doc.Node(c)
-			if cn.Namespace != nsChartML || cn.Local() != "lineChart" {
-				continue
-			}
-			if firstAxID(doc, cn) != areaID {
+		switch cn.Local() {
+		case "lineChart":
+			switch cd.Type {
+			case ChartLine:
 				cd.SecondaryAxis = true
+				cd.SecondaryLineSeries = append(cd.SecondaryLineSeries, parseOverlaySeries(doc, cn)...)
+			case ChartBar:
+				if firstAxID(doc, cn) != barID {
+					cd.SecondaryAxis = true
+				}
+				cd.LineSeries = append(cd.LineSeries, parseOverlaySeries(doc, cn)...)
+			case ChartArea:
+				if firstAxID(doc, cn) != areaID {
+					cd.SecondaryAxis = true
+				}
+				cd.LineSeries = append(cd.LineSeries, parseOverlaySeries(doc, cn)...)
 			}
-			for _, sc := range cn.Children {
-				sn := doc.Node(sc)
-				if sn.Namespace != nsChartML || sn.Local() != "ser" {
-					continue
-				}
-				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
-				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
-					cs.Trendline = ParseChartTrendline(doc, tr)
-				}
-				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
-					cs.ErrorBars = ParseChartErrBars(doc, eb)
-				}
-				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
-					cs.DataLabel = ParseChartDLbls(doc, dl)
-				}
-				if st := parseSeriesStyle(doc, sn); st != nil {
-					cs.Style = st
-				}
-				if mk := parseSeriesMarker(doc, sn); mk != nil {
-					cs.Marker = mk
-				}
-				cd.LineSeries = append(cd.LineSeries, cs)
+		case "barChart":
+			if cd.Type == ChartBar {
+				cd.SecondaryBarSeries = append(cd.SecondaryBarSeries, parseOverlaySeries(doc, cn)...)
 			}
-		}
-	}
-	if cd.Type == ChartBar {
-		for _, c := range plotArea.Children {
-			cn := doc.Node(c)
-			if cn.Namespace != nsChartML || cn.Local() != "areaChart" {
-				continue
-			}
-			for _, sc := range cn.Children {
-				sn := doc.Node(sc)
-				if sn.Namespace != nsChartML || sn.Local() != "ser" {
-					continue
+		case "areaChart":
+			if cd.Type == ChartBar {
+				if firstAxID(doc, cn) != barID {
+					cd.AreaSecondaryAxis = true
 				}
-				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
-				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
-					cs.Trendline = ParseChartTrendline(doc, tr)
-				}
-				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
-					cs.ErrorBars = ParseChartErrBars(doc, eb)
-				}
-				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
-					cs.DataLabel = ParseChartDLbls(doc, dl)
-				}
-				if st := parseSeriesStyle(doc, sn); st != nil {
-					cs.Style = st
-				}
-				if mk := parseSeriesMarker(doc, sn); mk != nil {
-					cs.Marker = mk
-				}
-				cd.AreaSeries = append(cd.AreaSeries, cs)
-			}
-		}
-	}
-	if cd.Type == ChartBar {
-		barID := firstAxID(doc, plot)
-		for _, c := range plotArea.Children {
-			cn := doc.Node(c)
-			if cn.Namespace != nsChartML {
-				continue
-			}
-			switch cn.Local() {
-			case "lineChart":
-				cd.SecondaryAxis = firstAxID(doc, cn) != barID
-			case "areaChart":
-				cd.AreaSecondaryAxis = firstAxID(doc, cn) != barID
+				cd.AreaSeries = append(cd.AreaSeries, parseOverlaySeries(doc, cn)...)
 			}
 		}
 	}
@@ -505,6 +367,34 @@ func parseChartColor(doc *xmlstore.XMLDocument, fill *xmlstore.NodeRecord) Chart
 		return ChartColor{Scheme: v}
 	}
 	return ChartColor{}
+}
+
+func parseOverlaySeries(doc *xmlstore.XMLDocument, plot *xmlstore.NodeRecord) []ChartSeries {
+	var out []ChartSeries
+	for _, sc := range plot.Children {
+		sn := doc.Node(sc)
+		if sn.Namespace != nsChartML || sn.Local() != "ser" {
+			continue
+		}
+		cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
+		if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
+			cs.Trendline = ParseChartTrendline(doc, tr)
+		}
+		if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
+			cs.ErrorBars = ParseChartErrBars(doc, eb)
+		}
+		if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
+			cs.DataLabel = ParseChartDLbls(doc, dl)
+		}
+		if st := parseSeriesStyle(doc, sn); st != nil {
+			cs.Style = st
+		}
+		if mk := parseSeriesMarker(doc, sn); mk != nil {
+			cs.Marker = mk
+		}
+		out = append(out, cs)
+	}
+	return out
 }
 
 // ParseChartDLbls 读回图表级 c:dLbls。

@@ -8,16 +8,32 @@ package pptx
 // 签名一律使用本包的 PartName 别名（internal 类型对外部模块不可引用）。
 
 // PartBytes 返回包内 Part 的原始字节（只读）。Part 不存在或读取失败时
-// 返回 (nil, false)。明确只读：写路径不得通过本桥再写回。
+// 返回 (nil, false)。明确只读：写路径不得通过此桥再写回。
+//
+// 需要区分「不存在 / 预算超限 / IO 失败」时用 PartBytesErr。
 func PartBytes(p *Presentation, name PartName) ([]byte, bool) {
-	if p == nil || name == "" {
-		return nil, false
-	}
-	b, err := p.partBytes(name)
+	b, err := PartBytesErr(p, name)
 	if err != nil || len(b) == 0 {
 		return nil, false
 	}
 	return b, true
+}
+
+// PartBytesErr 返回包内 Part 的原始字节（只读）及错误。
+// 不存在返回 ErrNotFound，非法 Part 名返回 ErrInvalidArgument，
+// 文档已关闭返回 ErrClosed；资源预算/IO 错误保留原始错误链。
+func PartBytesErr(p *Presentation, name PartName) ([]byte, error) {
+	if p == nil || name == "" || !name.Valid() {
+		return nil, Annotate(ErrInvalidArgument, "PartBytes")
+	}
+	if p.closed {
+		return nil, Annotate(ErrClosed, "PartBytes")
+	}
+	b, err := p.partBytes(name)
+	if err != nil {
+		return nil, Annotate(err, "PartBytes")
+	}
+	return b, nil
 }
 
 // MainPartBytes 返回主 Part（presentation.xml）原始字节（只读）。

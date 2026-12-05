@@ -134,7 +134,8 @@ func rawGuardPackage(t *testing.T, media rawHdrEntry) *Package {
 }
 
 // TestTryRawCopyOriginalSafetyGate 逐条验证 Tier 2 安全门限：
-// 只有「非 XML + Store|Deflate + 无加密位 + 无 data-descriptor 位 + 尺寸已知」才允许 raw 直通。
+// 只有「非 XML + Store|Deflate + 无加密位 + 尺寸已知」才允许 raw 直通；
+// data descriptor 帧可从中央目录取尺寸，允许直通。
 func TestTryRawCopyOriginalSafetyGate(t *testing.T) {
 	const (
 		flagEncrypted      = 1 << 0
@@ -183,10 +184,10 @@ func TestTryRawCopyOriginalSafetyGate(t *testing.T) {
 			wantRaw: false,
 		},
 		{
-			label:   "reject-data-descriptor-frame",
+			label:   "allow-data-descriptor-frame",
 			media:   rawHdrEntry{name: "ppt/media/dd.bin", content: []byte("payload"), method: zip.Store, flags: flagDataDescriptor},
 			part:    "/ppt/media/dd.bin",
-			wantRaw: false,
+			wantRaw: true,
 		},
 		{
 			label: "reject-unknown-size",

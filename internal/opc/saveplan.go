@@ -403,11 +403,8 @@ func (plan *SavePlan) tryRawCopyOriginal(pk *Package, zw *zip.Writer, name PartN
 	if f.Method != zip.Store && f.Method != zip.Deflate {
 		return false, nil
 	}
-	const (
-		flagEncrypted      = 1 << 0 // bit 0：加密
-		flagDataDescriptor = 1 << 3 // bit 3：data descriptor（尺寸可能不在头部）
-	)
-	if f.Flags&flagEncrypted != 0 || f.Flags&flagDataDescriptor != 0 {
+	const flagEncrypted = 1 << 0 // bit 0：加密
+	if f.Flags&flagEncrypted != 0 {
 		return false, nil
 	}
 	if f.CompressedSize64 == 0 || f.UncompressedSize64 == 0 {
@@ -435,8 +432,12 @@ func (plan *SavePlan) tryRawCopyOriginal(pk *Package, zw *zip.Writer, name PartN
 	if err != nil {
 		return false, fmt.Errorf("create raw entry %s: %w", name, err)
 	}
-	if _, err := io.Copy(dst, rc); err != nil {
+	n, err := io.Copy(dst, rc)
+	if err != nil {
 		return false, fmt.Errorf("copy raw entry %s: %w", name, err)
+	}
+	if uint64(n) != f.CompressedSize64 {
+		return false, fmt.Errorf("raw entry %s: copied %d bytes, header declares %d", name, n, f.CompressedSize64)
 	}
 	return true, nil
 }
