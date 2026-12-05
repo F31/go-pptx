@@ -43,10 +43,13 @@ type TableSpec struct {
 	ColWidths []int64
 	// RowHeights 是每行高度（EMU）。长度必须等于行数；为空时均分 Height。
 	RowHeights []int64
-	// FirstRow / BandRow 开关写进 a:tblPr（不带样式 ID，PowerPoint 使用
-	// 默认表格样式；对应读侧 TableShape.StyleFlags）。
+	// FirstRow / BandRow 开关写进 a:tblPr（对应读侧 TableShape.StyleFlags）。
 	FirstRow bool
 	BandRow  bool
+	// StyleID 是可选的 PowerPoint 内置/自定义表格样式 GUID（含花括号），
+	// 写入 a:tblPr/a:tableStyleId。常用内置值：
+	// "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"（Medium Style 2 - Accent 1）。
+	StyleID string
 }
 
 // AddTable 在页面追加一张表格（z-order 最上层），返回其句柄。
@@ -120,6 +123,14 @@ func buildTableFrameFragment(id int64, spec TableSpec, layout tableBuildLayout) 
 		return "", &OperationError{Op: "Slide.AddTable", Message: "invalid name", Err: mapXMLError(err)}
 	}
 
+	styleID := ""
+	if spec.StyleID != "" {
+		if !validTableStyleGUID(spec.StyleID) {
+			return "", &OperationError{Op: "Slide.AddTable", Message: "invalid table style GUID " + spec.StyleID, Err: ErrInvalidArgument}
+		}
+		styleID = spec.StyleID
+	}
+
 	var b strings.Builder
 	b.WriteString(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="`)
 	b.WriteString(intString64(id))
@@ -136,7 +147,11 @@ func buildTableFrameFragment(id int64, spec TableSpec, layout tableBuildLayout) 
 	b.WriteString(intString64(spec.Height))
 	b.WriteString(`"/></p:xfrm>`)
 	b.WriteString(`<a:graphic><a:graphicData uri="` + tablepkg.GraphicURI + `"><a:tbl>`)
-	b.WriteString(`<a:tblPr` + flags + `/>`)
+	if styleID == "" {
+		b.WriteString(`<a:tblPr` + flags + `/>`)
+	} else {
+		b.WriteString(`<a:tblPr` + flags + `><a:tableStyleId>` + styleID + `</a:tableStyleId></a:tblPr>`)
+	}
 	b.WriteString(`<a:tblGrid>`)
 	for _, w := range layout.widths {
 		b.WriteString(`<a:gridCol w="`)
@@ -163,6 +178,25 @@ func buildTableFrameFragment(id int64, spec TableSpec, layout tableBuildLayout) 
 	}
 	b.WriteString(`</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`)
 	return b.String(), nil
+}
+
+func validTableStyleGUID(s string) bool {
+	if len(s) != 38 || s[0] != '{' || s[37] != '}' {
+		return false
+	}
+	for i := 1; i < 37; i++ {
+		if i == 9 || i == 14 || i == 19 || i == 24 {
+			if s[i] != '-' {
+				return false
+			}
+			continue
+		}
+		c := s[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 // writeTableCell 写一个 a:tc：txBody(bodyPr + 按 '\n' 分段的 a:p/a:r/a:t) + tcPr。

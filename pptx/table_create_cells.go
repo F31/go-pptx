@@ -236,7 +236,8 @@ func buildCellProps(c CellSpec) (string, error) {
 	for _, side := range []struct {
 		name string
 		b    *BorderSpec
-	}{{"lnL", c.Borders.Left}, {"lnR", c.Borders.Right}, {"lnT", c.Borders.Top}, {"lnB", c.Borders.Bottom}} {
+	}{{"lnL", c.Borders.Left}, {"lnR", c.Borders.Right}, {"lnT", c.Borders.Top}, {"lnB", c.Borders.Bottom},
+		{"lnTlToBr", c.Borders.TlToBr}, {"lnBlToTr", c.Borders.BlToTr}} {
 		if side.b == nil {
 			continue
 		}

@@ -25,8 +25,7 @@ func (t *TableShape) StyleID() (string, error) {
 	if pr == nil {
 		return "", nil
 	}
-	v, _ := pr.Attr("", "tableStyleId")
-	return v, nil
+	return style.TableStyleID(doc, pr), nil
 }
 
 // StyleFlags 返回表格级区域开关的三态值。

@@ -11,7 +11,7 @@
 | ADR 编号 | 024–027 | **031–034**（031 确定性保存、032 EMU 契约、033 表格、034 FONT 触发评审） |
 | capability | 要求 generation 段 | 保持 schema 1.0，特性追加进现有 `Features`；generation 随 CAP-02 后期补登 |
 | TABLE-02a | 独立 P1，依赖 TABLE-02 | **与 TABLE-02 合并交付**；先最小写入面，再归属辅助 |
-| TABLE 范围 | 含对角线 | 首版只做四向边框 + dash + 纯色填充 + 合并 + 边距/锚点；对角线/样式矩阵延后 |
+| TABLE 范围 | 含对角线 | 首版四向边框 + dash + 纯色填充 + 合并 + 边距/锚点；后续已补双对角线 + 内置 styleId，样式矩阵延后 |
 | FONT-01 触发 | TPL-01 立项或第二消费者 | 收紧为「pdf2pptx 之外第二个字体解析消费者，或 TPL-01 真正做字体解析」 |
 | DETER-01 | 一个工作包 | 拆为 D1a（元数据确定性）/ D1b（压缩规范化，需求触发）；D1c 编辑路径确定性 |
 | UNIT-01 | 统一取整 | 新旧双轨：legacy `EMUFromPoints/Inches` 保持 `math.Round`；新 `PtRect` 用 `RoundToEven` |
@@ -57,7 +57,7 @@ Store/固定 Deflate 级别。
 - `AssignGridBorders(rows, cols, edges)`：按边界索引唯一归属；重复/越界返回
   `ErrValidationFailed`。
 - `GridBorders.ApplyToCells`：合并区只取外边界，内部边不写。
-- 未实现：对角线 `TlToBr/BlToTr`、表格样式矩阵、主题线引用、两侧样式冲突自动合并。
+- 未实现：表格样式矩阵、主题线引用、两侧样式冲突自动合并。
 
 ### FONT-01（Deferred）
 
@@ -71,7 +71,7 @@ Store/固定 Deflate 级别。
 | --- | --- | --- |
 | `save.deterministic` | Supported | 固定时间/元数据；保留源压缩 |
 | `unit.rounding` | Partial | Pt 首批三个入口；其余按消费者追加 |
-| `table.exact_write` | Partial | 四向边框/填充/合并/归属；对角线未实现 |
+| `table.exact_write` | Partial | 四向+双对角线边框/填充/合并/归属/styleId；样式矩阵未实现 |
 
 capability schemaVersion 仍为 `go-pptx.capability/1.0`。
 
@@ -89,7 +89,7 @@ capability schemaVersion 仍为 `go-pptx.capability/1.0`。
 - 三客户端（PowerPoint/WPS/LibreOffice）渲染金样需外部验证；
 - D1b、FONT-01 保持触发式；
 - CAP-02 generation 段未实现；
-- TABLE 对角线/样式矩阵、Pt 表格与其余 Spec 重载未实现。
+- TABLE 样式矩阵、Pt 表格与其余 Spec 重载未实现。
 
 ## 5. 修订历史
 
@@ -103,7 +103,7 @@ capability schemaVersion 仍为 `go-pptx.capability/1.0`。
 `BG-01`（slide/layout/master 背景）、`IMAGE-02`（矩形裁剪/格式矩阵/SVG fallback）、
 `THEME-02`（字体与 12 色写入）、`LAYOUT-02`（现有 master 上的版式创建/未使用清理）
 与 Batch Picture/Chart 已在 v2.3 开发分支完成。仍延后：pattern fill、效果写入、
-几何裁剪（依赖 `GEOM-03`）、新 master 创建、表格样式矩阵/对角线。
+几何裁剪（依赖 `GEOM-03`）、新 master 创建、表格样式矩阵。
 
 ## Update 2026-12-04: v2.4 超链接与自定义几何
 

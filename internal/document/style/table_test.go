@@ -307,3 +307,65 @@ func TestAncestorOf(t *testing.T) {
 		t.Fatal("no ancestor for root")
 	}
 }
+
+func TestTableStyleID(t *testing.T) {
+	doc := idx(t, `<a:tbl xmlns:a="`+dd+`"><a:tblPr><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr></a:tbl>`)
+	if got := TableStyleID(doc, TablePrNode(doc, doc.Root())); got != "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}" {
+		t.Fatalf("child style id = %q", got)
+	}
+	doc = idx(t, `<a:tbl xmlns:a="`+dd+`"><a:tblPr tableStyleId="S1"/></a:tbl>`)
+	if got := TableStyleID(doc, TablePrNode(doc, doc.Root())); got != "S1" {
+		t.Fatalf("attr style id = %q", got)
+	}
+	if got := TableStyleID(nil, nil); got != "" {
+		t.Fatalf("nil style id = %q", got)
+	}
+	if got := TableStyleID(doc, nil); got != "" {
+		t.Fatalf("nil tblPr style id = %q", got)
+	}
+}
+
+func TestResolveEffectiveCellStyleDiagonals(t *testing.T) {
+	env, docs := tableEnv(t)
+	doc := idx(t, `<a:tbl xmlns:a="`+dd+`"><a:tblPr><a:tableStyleId>S1</a:tableStyleId></a:tblPr>`+
+		`<a:tblGrid/><a:tr><a:tc><a:tcPr>`+
+		`<a:lnTlToBr w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:lnTlToBr>`+
+		`<a:lnBlToTr w="6350"><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:lnBlToTr>`+
+		`</a:tcPr></a:tc></a:tr></a:tbl>`)
+	tc := cellAt(doc, 0, 0)
+	geom := func(doc *xmlstore.XMLDocument, tc *xmlstore.NodeRecord) (int, int, TableStyleFlags) {
+		return 1, 1, TableStyleFlags{}
+	}
+	lib := idx(t, `<a:tblStyleLst xmlns:a="`+dd+`"><a:tblStyle styleId="S1"/></a:tblStyleLst>`)
+	out, _ := ResolveEffectiveCellStyle(doc, tc, 0, 0, CellStyleCtx{Env: env, Docs: docs, StyleDoc: lib, Part: "/p", Geom: geom})
+	if !out.Borders.TlToBr.Resolved || out.Borders.TlToBr.Value.Width != 12700 || out.Borders.TlToBr.Value.Color.RGB != "FF0000" {
+		t.Fatalf("lnTlToBr = %+v", out.Borders.TlToBr)
+	}
+	if !out.Borders.BlToTr.Resolved || out.Borders.BlToTr.Value.Width != 6350 || out.Borders.BlToTr.Value.Color.RGB != "00FF00" {
+		t.Fatalf("lnBlToTr = %+v", out.Borders.BlToTr)
+	}
+	if out.StyleID != "S1" {
+		t.Fatalf("style id = %q", out.StyleID)
+	}
+}
+
+func TestResolveEffectiveCellStyleDiagonalsFromLibrary(t *testing.T) {
+	env, docs := tableEnv(t)
+	doc := idx(t, `<a:tbl xmlns:a="`+dd+`"><a:tblPr><a:tableStyleId>S1</a:tableStyleId></a:tblPr>`+
+		`<a:tblGrid/><a:tr><a:tc/></a:tr></a:tbl>`)
+	lib := idx(t, `<a:tblStyleLst xmlns:a="`+dd+`"><a:tblStyle styleId="S1"><a:wholeTbl><a:tcStyle>`+
+		`<a:tcBdr><a:tl2br w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:tl2br>`+
+		`<a:tr2bl w="6350"><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:tr2bl></a:tcBdr>`+
+		`</a:tcStyle></a:wholeTbl></a:tblStyle></a:tblStyleLst>`)
+	tc := cellAt(doc, 0, 0)
+	geom := func(doc *xmlstore.XMLDocument, tc *xmlstore.NodeRecord) (int, int, TableStyleFlags) {
+		return 1, 1, TableStyleFlags{}
+	}
+	out, _ := ResolveEffectiveCellStyle(doc, tc, 0, 0, CellStyleCtx{Env: env, Docs: docs, StyleDoc: lib, Part: "/p", Geom: geom})
+	if !out.Borders.TlToBr.Resolved || out.Borders.TlToBr.Value.Width != 12700 {
+		t.Fatalf("lib lnTlToBr = %+v", out.Borders.TlToBr)
+	}
+	if !out.Borders.BlToTr.Resolved || out.Borders.BlToTr.Value.Color.RGB != "00FF00" {
+		t.Fatalf("lib lnBlToTr = %+v", out.Borders.BlToTr)
+	}
+}

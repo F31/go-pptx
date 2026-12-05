@@ -13,6 +13,8 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 
 - **`FreeformSpec.LeastSquares`**：打开点序列分段三次贝塞尔最小二乘拟合。
 - **`EvalGeomFormula`**：求值 DrawingML `a:gd@fmla` 前缀公式。
+- **表格对角线**：`CellBordersSpec.TlToBr` / `BlToTr`。
+- **表格内置样式引用**：`TableSpec.StyleID` 写 `a:tblPr/a:tableStyleId`。
 
 ## [2.4.1] - 2026-12-05
 

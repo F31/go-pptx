@@ -527,3 +527,10 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `EvalGeomFormula`：解析 `a:gd@fmla` 前缀公式。
 - 决策见 `docs/adr/ADR-082-geom-formula-eval.md`。
+
+
+## Update 2026-12-05: v2.4.2 Table Diagonals + Style ID
+
+- `CellBordersSpec.TlToBr/BlToTr` 写 `a:lnTlToBr/a:lnBlToTr`。
+- `TableSpec.StyleID` 写标准 `a:tblPr/a:tableStyleId`。
+- 决策见 `docs/adr/ADR-083-table-diagonals-style-id.md`。

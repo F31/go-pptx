@@ -102,6 +102,19 @@ func run(out string) error {
 	}); err != nil {
 		return err
 	}
+	if _, err := s1.AddTable(context.Background(), pptx.TableSpec{
+		X: 300000, Y: 6000000, Width: 4800000, Height: 650000,
+		FirstRow: true, BandRow: true,
+		StyleID: "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}",
+		Cells: []pptx.CellSpec{
+			{Row: 0, Col: 0, Text: "TlToBr", Borders: pptx.CellBordersSpec{TlToBr: &pptx.BorderSpec{Width: 12700, Color: pptx.ColorSpec{RGB: "C00000"}}}},
+			{Row: 0, Col: 1, Text: "BlToTr", Borders: pptx.CellBordersSpec{BlToTr: &pptx.BorderSpec{Width: 12700, Color: pptx.ColorSpec{RGB: "0070C0"}}}},
+			{Row: 1, Col: 0, Text: "style"},
+			{Row: 1, Col: 1, Text: "grid"},
+		},
+	}); err != nil {
+		return err
+	}
 	group, err := s1.AddGroup(pptx.GroupSpec{ShapeIDs: []pptx.ShapeID{g1.ID(), g2.ID()}, Name: "Grouped", AltText: "group sample"})
 	if err != nil {
 		return err

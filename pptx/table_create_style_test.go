@@ -193,6 +193,7 @@ func TestAddTable_StructuredValidation(t *testing.T) {
 		{"empty-fill", TableSpec{X: 0, Y: 0, Width: 100, Height: 100, Cells: []CellSpec{{Text: "a", Fill: &CellFillSpec{}}}}},
 		{"negative-margin", TableSpec{X: 0, Y: 0, Width: 100, Height: 100, Cells: []CellSpec{{Text: "a", Margins: CellMargins{L: -1}}}}},
 		{"negative-border", TableSpec{X: 0, Y: 0, Width: 100, Height: 100, Cells: []CellSpec{{Text: "a", Borders: CellBordersSpec{Left: &BorderSpec{Width: -1}}}}}},
+		{"negative-diagonal", TableSpec{X: 0, Y: 0, Width: 100, Height: 100, Cells: []CellSpec{{Text: "a", Borders: CellBordersSpec{TlToBr: &BorderSpec{Width: -1}}}}}},
 		{"bad-rgb", TableSpec{X: 0, Y: 0, Width: 100, Height: 100, Cells: []CellSpec{{Text: "a", Fill: &CellFillSpec{Color: ColorSpec{RGB: "XYZ"}}}}}},
 	}
 	for _, tc := range cases {
@@ -201,5 +202,88 @@ func TestAddTable_StructuredValidation(t *testing.T) {
 				t.Fatalf("AddTable = %v, want ErrInvalidArgument", err)
 			}
 		})
+	}
+}
+
+func TestAddTable_DiagonalBordersAndStyleID(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	const styleID = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"
+	tb, err := s.AddTable(context.Background(), TableSpec{
+		X: 0, Y: 0, Width: 2000000, Height: 1000000,
+		FirstRow: true, StyleID: styleID,
+		Cells: []CellSpec{
+			{Row: 0, Col: 0, Text: "diag", Borders: CellBordersSpec{
+				TlToBr: &BorderSpec{Width: 12700, Color: ColorSpec{RGB: "ff0000"}},
+				BlToTr: &BorderSpec{Width: 6350, Color: ColorSpec{Scheme: "accent1"}},
+			}},
+			{Row: 0, Col: 1, Text: "plain"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("AddTable: %v", err)
+	}
+	if got, err := tb.StyleID(); err != nil || got != styleID {
+		t.Fatalf("StyleID = %q, %v", got, err)
+	}
+	cell, err := tb.Cell(0, 0)
+	if err != nil {
+		t.Fatalf("Cell: %v", err)
+	}
+	st, _, err := cell.EffectiveCellStyle()
+	if err != nil {
+		t.Fatalf("EffectiveCellStyle: %v", err)
+	}
+	if !st.Borders.TlToBr.Resolved || st.Borders.TlToBr.Value.Width != 12700 || st.Borders.TlToBr.Value.Color.RGB != "FF0000" {
+		t.Fatalf("TlToBr = %+v", st.Borders.TlToBr)
+	}
+	if !st.Borders.BlToTr.Resolved || st.Borders.BlToTr.Value.Color.Spec.Scheme != "accent1" {
+		t.Fatalf("BlToTr = %+v", st.Borders.BlToTr)
+	}
+	raw, _ := PartBytes(p, PartName(s.PartName()))
+	xml := string(raw)
+	for _, want := range []string{
+		`<a:tableStyleId>` + styleID + `</a:tableStyleId>`,
+		`<a:lnTlToBr w="12700">`,
+		`<a:lnBlToTr w="6350">`,
+	} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("table XML missing %q", want)
+		}
+	}
+	reopened := tableWriteReopen(t, p)
+	defer reopened.Close()
+	s2, _ := reopened.Slide(0)
+	tb2 := tableFromSlide(t, s2)
+	if got, err := tb2.StyleID(); err != nil || got != styleID {
+		t.Fatalf("reopened StyleID = %q, %v", got, err)
+	}
+	c2, err := tb2.Cell(0, 0)
+	if err != nil {
+		t.Fatalf("reopened Cell: %v", err)
+	}
+	st2, _, err := c2.EffectiveCellStyle()
+	if err != nil || !st2.Borders.TlToBr.Resolved || st2.Borders.TlToBr.Value.Width != 12700 {
+		t.Fatalf("reopened TlToBr = %+v, %v", st2.Borders.TlToBr, err)
+	}
+}
+
+func TestAddTable_RejectsInvalidStyleID(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	before, _ := PartBytes(p, PartName(s.PartName()))
+	rev := p.Revision()
+	for _, id := range []string{"not-a-guid", "{XYZ}", "5C22544A-7EE6-4342-B048-85BDC9FD1C3A"} {
+		_, err := s.AddTable(context.Background(), TableSpec{
+			X: 0, Y: 0, Width: 100, Height: 100, StyleID: id,
+			Rows: [][]string{{"a"}},
+		})
+		if !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("StyleID %q err = %v", id, err)
+		}
+	}
+	after, _ := PartBytes(p, PartName(s.PartName()))
+	if string(before) != string(after) || rev != p.Revision() {
+		t.Fatal("invalid style id left residue")
 	}
 }

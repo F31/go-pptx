@@ -12,14 +12,16 @@ type BorderSpec struct {
 	Dash  string
 }
 
-// Stable: CellBordersSpec 是单元格四向边框声明；nil 表示该边不写。
-//
-// 对角线（TlToBr/BlToTr）不在首版范围，随表格增强批次追加。
+// Stable: CellBordersSpec 是单元格四向及两条对角线边框声明；nil 表示该边不写。
 type CellBordersSpec struct {
 	Left   *BorderSpec
 	Right  *BorderSpec
 	Top    *BorderSpec
 	Bottom *BorderSpec
+	// TlToBr 是从左上到右下的对角线（a:lnTlToBr）。
+	TlToBr *BorderSpec
+	// BlToTr 是从左下到右上的对角线（a:lnBlToTr）。
+	BlToTr *BorderSpec
 }
 
 // Stable: CellFillSpec 是单元格纯色填充声明。

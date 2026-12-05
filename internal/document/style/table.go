@@ -22,6 +22,7 @@ import (
 	"github.com/F31/go-pptx/v2/internal/diag"
 	"github.com/F31/go-pptx/v2/internal/document/model"
 	"github.com/F31/go-pptx/v2/internal/ooxmlns"
+	"github.com/F31/go-pptx/v2/internal/textutil"
 	"github.com/F31/go-pptx/v2/internal/xmlstore"
 )
 
@@ -78,6 +79,22 @@ func ParseToggle(v string, ok bool) StyleToggle {
 // TablePrNode 返回表格的 a:tblPr；缺失返回 nil。
 func TablePrNode(doc *xmlstore.XMLDocument, tbl *xmlstore.NodeRecord) *xmlstore.NodeRecord {
 	return xmlstore.ChildOfKind(doc, tbl, ooxmlns.DrawingML, "tblPr", 0)
+}
+
+// TableStyleID 返回 a:tblPr@tableStyleId 或 a:tblPr/a:tableStyleId 文本。
+// 子元素是标准写法；属性仅兼容旧样本。
+func TableStyleID(doc *xmlstore.XMLDocument, pr *xmlstore.NodeRecord) string {
+	if doc == nil || pr == nil {
+		return ""
+	}
+	if v, ok := pr.Attr("", "tableStyleId"); ok {
+		return v
+	}
+	n := xmlstore.ChildOfKind(doc, pr, ooxmlns.DrawingML, "tableStyleId", 0)
+	if n == nil || n.SelfClosing() {
+		return ""
+	}
+	return textutil.XmlUnescape(string(doc.Original()[n.OpenEnd:n.CloseStart]))
 }
 
 // ---------- 区域部分与优先级矩阵 ----------
@@ -316,12 +333,14 @@ type CellText struct {
 	MarginBottom model.EMU
 }
 
-// CellBorders 是单元格四边边框。
+// CellBorders 是单元格四边与两条对角线边框。
 type CellBorders struct {
 	Left   ResolvedValue[CellBorder]
 	Right  ResolvedValue[CellBorder]
 	Top    ResolvedValue[CellBorder]
 	Bottom ResolvedValue[CellBorder]
+	TlToBr ResolvedValue[CellBorder]
+	BlToTr ResolvedValue[CellBorder]
 }
 
 // EffectiveCellStyle 是单元格的逐属性样式解析结果（§9.1：填充、边框、
@@ -381,9 +400,7 @@ func ResolveEffectiveCellStyle(doc *xmlstore.XMLDocument, tc *xmlstore.NodeRecor
 		styleDoc := ctx.StyleDoc
 		// 取表格 styleId：需要表格句柄（由 tc 上溯到 a:tbl）。
 		if tbl := AncestorOf(doc, tc, ooxmlns.DrawingML, "tbl"); tbl != nil {
-			if pr := TablePrNode(doc, tbl); pr != nil {
-				styleID, _ = pr.Attr("", "tableStyleId")
-			}
+			styleID = TableStyleID(doc, TablePrNode(doc, tbl))
 		}
 		if styleID != "" {
 			styleNode = tblStyleNode(styleDoc, styleID)
@@ -408,6 +425,8 @@ func ResolveEffectiveCellStyle(doc *xmlstore.XMLDocument, tc *xmlstore.NodeRecor
 	out.Borders.Right = resolveBorder(doc, env, ctx.Docs, tcPr, ctx.StyleDoc, styleNode, candidates, "lnR", part, &diags)
 	out.Borders.Top = resolveBorder(doc, env, ctx.Docs, tcPr, ctx.StyleDoc, styleNode, candidates, "lnT", part, &diags)
 	out.Borders.Bottom = resolveBorder(doc, env, ctx.Docs, tcPr, ctx.StyleDoc, styleNode, candidates, "lnB", part, &diags)
+	out.Borders.TlToBr = resolveBorder(doc, env, ctx.Docs, tcPr, ctx.StyleDoc, styleNode, candidates, "lnTlToBr", part, &diags)
+	out.Borders.BlToTr = resolveBorder(doc, env, ctx.Docs, tcPr, ctx.StyleDoc, styleNode, candidates, "lnBlToTr", part, &diags)
 	out.Text = resolveTextStyle(doc, tcPr, ctx.StyleDoc, styleNode, candidates, &diags)
 	return out, diags
 }
@@ -538,9 +557,16 @@ func resolveBorder(doc *xmlstore.XMLDocument, env *Env, docs DocFunc, tcPr *xmls
 				Trace: []StyleStep{{Source: SourceCellExplicit, Detail: "cell a:tcPr/" + side}}}
 		}
 	}
-	// 样式库：a:tcStyle/a:tcBdr/a:lnX。
+	// 样式库：a:tcStyle/a:tcBdr/a:lnX（对角线在 tcBdr 内名为 tl2br/tr2bl）。
 	if styleDoc == nil || styleNode == nil {
 		return ResolvedValue[CellBorder]{}
+	}
+	styleSide := side
+	switch side {
+	case "lnTlToBr":
+		styleSide = "tl2br"
+	case "lnBlToTr":
+		styleSide = "tr2bl"
 	}
 	for _, p := range candidates {
 		ts := tcStyleNode(styleDoc, tblStylePartNode(styleDoc, styleNode, p))
@@ -551,7 +577,7 @@ func resolveBorder(doc *xmlstore.XMLDocument, env *Env, docs DocFunc, tcPr *xmls
 		if bdr == nil {
 			continue
 		}
-		if ln := xmlstore.ChildOfKind(styleDoc, bdr, ooxmlns.DrawingML, side, 0); ln != nil {
+		if ln := xmlstore.ChildOfKind(styleDoc, bdr, ooxmlns.DrawingML, styleSide, 0); ln != nil {
 			cb := CellBorder{Specified: true}
 			if v, ok := ln.Attr("", "w"); ok {
 				if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
@@ -562,7 +588,7 @@ func resolveBorder(doc *xmlstore.XMLDocument, env *Env, docs DocFunc, tcPr *xmls
 				cb.Color = resolveColorSpec(styleDoc, fill, env, docs, part, diags)
 			}
 			return ResolvedValue[CellBorder]{Value: cb, Resolved: true,
-				Trace: []StyleStep{{Source: SourceTableStyle, Detail: "tblStyle " + p.String() + "/tcBdr/" + side}}}
+				Trace: []StyleStep{{Source: SourceTableStyle, Detail: "tblStyle " + p.String() + "/tcBdr/" + styleSide}}}
 		}
 	}
 	return ResolvedValue[CellBorder]{}
