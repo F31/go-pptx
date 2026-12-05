@@ -2,6 +2,7 @@ package pptx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -23,11 +24,11 @@ import (
 // 降级）：
 //   - 图类型：柱状（clustered col）/折线/饼图，不支持组合、双轴、
 //     面积/散点等（E 逐类立项，方案 2.3 矩阵）；
-//   - 数据更新 SetData 仅支持本库生成的规范布局图表：结构校验失败
-//     （外部图表、客户端往返重写、附加了数据标签/趋势线等）即整体
-//     拒绝，不做部分合并；
-//   - SetData 重建 chart Part 与嵌入工作簿（保持 Part 名与关系不变），
-//     图表类型不可变更（类型变更 = 删除重建，不在受限编辑范围）。
+//   - 数据更新 SetData：规范布局整体重建；非规范布局（外部图表、
+//     客户端往返重写、附加数据标签/趋势线/未知扩展等）走数据节点
+//     定向补丁，保留非数据节点；系列数/图层结构不可变更；
+//   - SetData 同步 chart Part 数据缓存与嵌入工作簿（保持 Part 名与
+//     关系不变），图表类型不可变更（类型变更 = 删除重建）。
 //
 // 嵌入工作簿经 ChartWorkbookBuilder 可替换适配接口生成（默认纯 Go
 // 最小 xlsx，见 chartbook.go）。
@@ -485,14 +486,16 @@ func parseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 
 // ---------- 受限数据更新（SetData） ----------
 
-// SetData 更新图表数据：同时重建 chart Part 的数据缓存与嵌入工作簿
+// SetData 更新图表数据：同步 chart Part 的数据缓存与嵌入工作簿
 // （AT-10 一致性要求），Part 名与关系保持不变。
 //
-// 受限范围（超出返回 ErrUnsupportedEdit，不产生部分写入）：
-//   - 仅支持本库规范布局（外部生成、被客户端往返重写或附加了数据
-//     标签/趋势线/自定义样式等的图表整体拒绝）；
-//   - 图表类型不可变更（与当前不一致即拒绝）；
-//   - 必须存在嵌入工作簿（规范布局创建时总是携带）。
+// 规范布局（本库生成）整体重建 chart XML；非规范布局（外部生成、被
+// 客户端往返重写或附加了数据标签/趋势线/自定义样式等）只替换数据节点，
+// 保留样式、标签、趋势线与未知扩展。两条路径都要求：
+//   - 图表类型不可变更；
+//   - 必须存在嵌入工作簿；
+//   - 非规范布局的系列数/叠加层结构不可变更（返回 ErrUnsupportedEdit，
+//     不产生部分写入）。
 //
 // 本方法目前为实验能力（方案 §9.2：工作簿一致性实现落地前的过渡
 // 语义——缓存与工作簿由同一数据快照重建，保证两侧一致）。
@@ -517,13 +520,6 @@ func (c *ChartShape) SetData(cd ChartData) error {
 	if root == nil || root.Namespace != nsChartML || root.Local() != "chartSpace" {
 		return &OperationError{Op: op, Part: string(part), Message: "chart part root is not c:chartSpace", Err: ErrMalformedPackage}
 	}
-	if !chartIsCanonical(doc, root) {
-		return &OperationError{
-			Op: op, Part: string(part),
-			Message: "chart layout is not the library-canonical form (foreign or modified chart); refused to avoid partial merge",
-			Err:     ErrUnsupportedEdit,
-		}
-	}
 	cur, err := parseChartSpace(doc, root)
 	if err != nil {
 		return Annotate(err, op)
@@ -542,10 +538,6 @@ func (c *ChartShape) SetData(cd ChartData) error {
 			Message: "chart has no embedded workbook relationship", Err: ErrUnsupportedEdit,
 		}
 	}
-	chartXML, err := buildChartSpaceXML(cd)
-	if err != nil {
-		return Annotate(err, op)
-	}
 	wb, err := p.chartWorkbookBytes(ChartDataBook{
 		SheetName:  chartSheetName,
 		Categories: cd.Categories,
@@ -554,8 +546,36 @@ func (c *ChartShape) SetData(cd ChartData) error {
 	if err != nil {
 		return Annotate(err, op)
 	}
+
+	var chartBytes []byte
+	if chartIsCanonical(doc, root) {
+		chartXML, err := buildChartSpaceXML(cd)
+		if err != nil {
+			return Annotate(err, op)
+		}
+		chartBytes = []byte(xmlDecl + chartXML)
+	} else {
+		if !sameChartStructure(cur, cd) {
+			return &OperationError{
+				Op: op, Part: string(part),
+				Message: "series count or chart structure change is not supported for non-canonical chart",
+				Err:     ErrUnsupportedEdit,
+			}
+		}
+		patches, err := chartinternal.PatchChartData(doc, root, cd, chartSheetName)
+		if err != nil {
+			if errors.Is(err, chartinternal.ErrInvalidArgument) {
+				return Annotate(convertValidationError(err, op), op)
+			}
+			return &OperationError{Op: op, Part: string(part), Message: err.Error(), Err: ErrUnsupportedEdit}
+		}
+		chartBytes, err = xmlstore.ApplyPatches(doc.Original(), patches)
+		if err != nil {
+			return &OperationError{Op: op, Part: string(part), Message: "patch chart data: " + err.Error(), Err: ErrUnsupportedEdit}
+		}
+	}
 	plan := editplan.NewMultiPartPlan(
-		editplan.Patch(part, []byte(xmlDecl+chartXML)),
+		editplan.Patch(part, chartBytes),
 		editplan.Patch(wbPart, wb),
 	)
 	if err := applyMultiPartPlan(p, plan); err != nil {
@@ -564,9 +584,27 @@ func (c *ChartShape) SetData(cd ChartData) error {
 	return nil
 }
 
+func sameChartStructure(a, b ChartData) bool {
+	grouping := func(s string) string {
+		if s == "" {
+			return "clustered"
+		}
+		return s
+	}
+	if a.Type != b.Type || grouping(a.BarGrouping) != grouping(b.BarGrouping) ||
+		a.SecondaryAxis != b.SecondaryAxis || a.AreaSecondaryAxis != b.AreaSecondaryAxis {
+		return false
+	}
+	return len(a.Series) == len(b.Series) &&
+		len(a.LineSeries) == len(b.LineSeries) &&
+		len(a.AreaSeries) == len(b.AreaSeries) &&
+		len(a.SecondaryLineSeries) == len(b.SecondaryLineSeries) &&
+		len(a.SecondaryBarSeries) == len(b.SecondaryBarSeries)
+}
+
 // chartIsCanonical 校验 chartSpace 是否为本库生成的规范布局。
-// 任何白名单之外的元素（客户端重写引入的 spPr/dLbls/trendline 等）
-// 均判定为非规范，SetData 拒绝而非部分合并（受限编辑语义）。
+// 任何白名单之外的元素（客户端重写引入的 dPt/spPr/dLbls/trendline 等）
+// 均判定为非规范；SetData 对非规范布局走数据节点定向补丁。
 func chartIsCanonical(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) bool {
 	return chartinternal.IsCanonical(doc, root)
 }

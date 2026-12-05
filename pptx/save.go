@@ -38,6 +38,101 @@ type SaveReport struct {
 	NewParts int
 }
 
+// SavePartAction 是保存预览中单个 Part 的计划动作。
+type SavePartAction string
+
+const (
+	// SavePartCopy 表示未修改，按原字节复制。
+	SavePartCopy SavePartAction = "copy"
+	// SavePartPatch 表示写入新字节。
+	SavePartPatch SavePartAction = "patch"
+	// SavePartAdd 表示新增 Part。
+	SavePartAdd SavePartAction = "add"
+	// SavePartDelete 表示从输出中删除。
+	SavePartDelete SavePartAction = "delete"
+)
+
+// SavePartPreview 是保存预览中的单个 Part。
+type SavePartPreview struct {
+	// Name 是 Part 名（以 / 开头）。
+	Name string
+	// Action 是计划动作。
+	Action SavePartAction
+	// NewBytes 是 patch/add 动作的新内容字节数；copy/delete 为 0。
+	NewBytes int
+}
+
+// SavePreview 是保存前的只读计划快照。
+type SavePreview struct {
+	// Revision 是预览所基于的文档 revision。
+	Revision uint64
+	// AutoModifiedPending 表示 Save/Write 会先刷新由库代管的
+	// dcterms:modified；该刷新不在本次只读预览中体现。
+	AutoModifiedPending bool
+	// Parts 是输出条目计划（按 Part 名排序）。
+	Parts []SavePartPreview
+	// ChangedParts 是 patch/add/delete 的 Part 名（排序）。
+	ChangedParts []string
+	// Diagnostics 是计划期非阻断诊断（按稳定顺序排列）。
+	Diagnostics []Diagnostic
+}
+
+// PreviewSave 返回当前 revision 的保存计划摘要，不写文件、不递增 revision。
+//
+// 与 Save/Write 的差异：库代管的 core.xml 修改时间只在真正保存前刷新，
+// 若 AutoModifiedPending=true，实际保存会在预览结果之外再补丁 core.xml。
+func (p *Presentation) PreviewSave() (SavePreview, error) {
+	const op = "Presentation.PreviewSave"
+	if p.closed {
+		return SavePreview{}, Annotate(ErrClosed, op)
+	}
+	rev, plan, err := p.buildPlan()
+	if err != nil {
+		return SavePreview{}, Annotate(err, op)
+	}
+	out := SavePreview{
+		Revision:            rev,
+		AutoModifiedPending: p.coreAutoModified,
+		Parts:               make([]SavePartPreview, 0, len(plan.Entries)),
+		ChangedParts:        make([]string, 0, len(plan.ChangedParts)),
+		Diagnostics:         planDiagnostics(plan),
+	}
+	for _, e := range plan.Entries {
+		out.Parts = append(out.Parts, SavePartPreview{
+			Name:     string(e.Name),
+			Action:   savePartAction(e.Action),
+			NewBytes: len(e.Content),
+		})
+	}
+	for _, name := range plan.ChangedParts {
+		out.ChangedParts = append(out.ChangedParts, string(name))
+	}
+	return out, nil
+}
+
+func savePartAction(a opc.EntryAction) SavePartAction {
+	switch a {
+	case opc.EmitPatched:
+		return SavePartPatch
+	case opc.EmitNew:
+		return SavePartAdd
+	case opc.Omit:
+		return SavePartDelete
+	default:
+		return SavePartCopy
+	}
+}
+
+func planDiagnostics(plan *opc.SavePlan) []Diagnostic {
+	out := make([]Diagnostic, 0, len(plan.Diagnostics))
+	for _, d := range plan.Diagnostics {
+		out = append(out, Diagnostic{
+			Code: d.Code, Severity: SeverityInfo, Part: string(d.Part), Message: d.Message,
+		})
+	}
+	return out
+}
+
 // Close 释放资源。Open 打开的文件在此关闭；此后任何方法返回 ErrClosed。
 //
 // Close 本身**幂等**：重复调用一律返回 nil。理由 —— `defer p.Close()` 是标准

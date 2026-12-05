@@ -498,11 +498,11 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Limits: []string{"已有页面后不支持改尺寸（ErrUnsupportedEdit）。", "范围 1–56 英寸（914400–51206400 EMU）。"},
 		},
 		{
-			Key: "bulk.shape", Name: "单事务批量形状构建",
+			Key: "bulk.shape", Name: "单事务批量形状构建与样式",
 			Stage: "v2.2", TargetTier: "E", WorkPackage: "BULK-01",
 			Status: StatusPartial,
-			Notes:  "Slide.NewBatch / Batch.AddTextBox / AddAutoShape / AddTable / Commit；一次 revision、失败零残留。",
-			Limits: []string{"Picture/Chart 不在首批 Batch 范围。", "错误为 sticky；任一 Add 失败后整批丢弃。"},
+			Notes:  "Slide.NewBatch / Batch.AddTextBox / AddAutoShape / AddTable / Commit；Slide.SetShapesFill / SetShapesLine 批量样式；一次 revision、失败零残留。",
+			Limits: []string{"已有形状批量样式仅覆盖 Fill/Line。", "错误为 sticky；任一目标失败后整批丢弃。"},
 		},
 		{
 			Key: "text.authoring", Name: "创建侧文本框与段落格式",
@@ -636,7 +636,7 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Key: "table.exact_write", Name: "表格结构化写入与共享边归属",
 			Stage: "M3", TargetTier: "E", WorkPackage: "TABLE-02",
 			Status: StatusPartial,
-			Notes:  "四向/双对角线边框（solid/dash）、纯色填充、创建期合并、边距/锚点、tableStyleId；AssignGridBorders 按边界唯一归属。",
+			Notes:  "四向/双对角线边框（solid/dash）、纯色填充、创建期合并、边距/锚点、tableStyleId；既有单元格支持显式样式读写；AssignGridBorders 按边界唯一归属。",
 			Limits: []string{
 				"表格样式矩阵不解析；只引用内置/自定义 styleId。",
 				"合并区的共享边由 GridBorders.ApplyToCells 取外边界；内部边不写。",

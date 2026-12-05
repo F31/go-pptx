@@ -264,9 +264,13 @@ func buildCellProps(c CellSpec) (string, error) {
 }
 
 func borderLineXML(tag string, b BorderSpec) (string, error) {
+	return borderLineXMLOp("Slide.AddTable", tag, b)
+}
+
+func borderLineXMLOp(op, tag string, b BorderSpec) (string, error) {
 	if b.Width < 0 {
 		return "", &OperationError{
-			Op: "Slide.AddTable", Message: "border width must be >= 0", Err: ErrInvalidArgument,
+			Op: op, Message: "border width must be >= 0", Err: ErrInvalidArgument,
 		}
 	}
 	attrs := ""
@@ -275,7 +279,7 @@ func borderLineXML(tag string, b BorderSpec) (string, error) {
 	}
 	var inner strings.Builder
 	if b.Color.RGB != "" || b.Color.Scheme != "" {
-		s, err := solidFillXML(b.Color)
+		s, err := solidFillXMLOp(op, b.Color)
 		if err != nil {
 			return "", err
 		}
@@ -284,7 +288,7 @@ func borderLineXML(tag string, b BorderSpec) (string, error) {
 	if b.Dash != "" && b.Dash != "solid" {
 		if !validPresetName(b.Dash) {
 			return "", &OperationError{
-				Op: "Slide.AddTable", Message: "invalid border dash " + strconv.Quote(b.Dash), Err: ErrInvalidArgument,
+				Op: op, Message: "invalid border dash " + strconv.Quote(b.Dash), Err: ErrInvalidArgument,
 			}
 		}
 		inner.WriteString(`<a:prstDash val="` + b.Dash + `"/>`)
@@ -296,16 +300,20 @@ func borderLineXML(tag string, b BorderSpec) (string, error) {
 }
 
 func solidFillXML(c ColorSpec) (string, error) {
+	return solidFillXMLOp("Slide.AddTable", c)
+}
+
+func solidFillXMLOp(op string, c ColorSpec) (string, error) {
 	if c.RGB != "" && c.Scheme != "" {
 		return "", &OperationError{
-			Op: "Slide.AddTable", Message: "color must set either RGB or Scheme, not both", Err: ErrInvalidArgument,
+			Op: op, Message: "color must set either RGB or Scheme, not both", Err: ErrInvalidArgument,
 		}
 	}
 	if c.RGB != "" {
 		rgb := strings.ToUpper(c.RGB)
 		if !validHexRGB(rgb) {
 			return "", &OperationError{
-				Op: "Slide.AddTable", Message: "invalid RGB color " + strconv.Quote(c.RGB), Err: ErrInvalidArgument,
+				Op: op, Message: "invalid RGB color " + strconv.Quote(c.RGB), Err: ErrInvalidArgument,
 			}
 		}
 		return `<a:solidFill><a:srgbClr val="` + rgb + `"/></a:solidFill>`, nil
@@ -313,13 +321,13 @@ func solidFillXML(c ColorSpec) (string, error) {
 	if c.Scheme != "" {
 		if !validPresetName(c.Scheme) {
 			return "", &OperationError{
-				Op: "Slide.AddTable", Message: "invalid scheme color " + strconv.Quote(c.Scheme), Err: ErrInvalidArgument,
+				Op: op, Message: "invalid scheme color " + strconv.Quote(c.Scheme), Err: ErrInvalidArgument,
 			}
 		}
 		return `<a:solidFill><a:schemeClr val="` + c.Scheme + `"/></a:solidFill>`, nil
 	}
 	return "", &OperationError{
-		Op: "Slide.AddTable", Message: "empty color", Err: ErrInvalidArgument,
+		Op: op, Message: "empty color", Err: ErrInvalidArgument,
 	}
 }
 

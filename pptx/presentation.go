@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/F31/go-pptx/v2/internal/document/style"
 	"github.com/F31/go-pptx/v2/internal/opc"
 	"github.com/F31/go-pptx/v2/internal/xmlstore"
 )
@@ -63,6 +64,16 @@ type Presentation struct {
 	// 实测仅构建 100p-media 语料（120 次 AddPicture）就在 partBytes 上分配约
 	// 1.85 GB。媒体内容在同一次 revision 内不会变，故可安全缓存。
 	mediaHashes map[opc.PartName][32]byte
+
+	// relsCache 缓存已解析的 Part 关系流（读取视图），与 partDocs 同一
+	// revision 失效策略。样式链、图表工作簿定位、表格样式库定位都会重复
+	// 调用 relsOf；缓存后同一 revision 内只解析一次。
+	relsCache map[opc.PartName]*relsEntry
+
+	// styleEnvCache 缓存 style.ResolveEnv 结果（slide→layout→master→theme
+	// 链）。每次 Fill/Line/Effects/EffectiveCellStyle(s) 都会重复解析同一
+	// 链；Env 在一次 revision 内只读，故可安全复用。
+	styleEnvCache map[opc.PartName]*styleEnvEntry
 
 	// maxShapeID 是形状 id 分配器的单调上界（V2.0.2）。cNvPr@id 经
 	// allocShapeID 只增不复用，从根上消除"删除最大 id 形状后新形状复用其
@@ -120,6 +131,17 @@ type partDocEntry struct {
 	rev uint64
 }
 
+// relsEntry 是某 Part 关系流的解析缓存；ok=false 表示无关系流。
+type relsEntry struct {
+	rels []*opc.Relationship
+	ok   bool
+}
+
+// styleEnvEntry 是某 Part 样式链的解析缓存。
+type styleEnvEntry struct {
+	env *style.Env
+}
+
 // NewOption 等函数式选项已迁出至 options.go（设计文档 §3"options.go"清单）。
 // New 基于库内合法最小模板（或调用方模板）创建空演示文稿。
 func New(opts ...NewOption) (*Presentation, error) {
@@ -149,13 +171,15 @@ func New(opts ...NewOption) (*Presentation, error) {
 		return nil, Annotate(mapOCError(err), "Presentation.New")
 	}
 	p := &Presentation{
-		pk:           pk,
-		main:         main,
-		overrides:    make(map[opc.PartName][]byte),
-		addedParts:   make(map[opc.PartName]opc.AddedPart),
-		deletedParts: make(map[opc.PartName]bool),
-		partDocs:     make(map[opc.PartName]*partDocEntry),
-		mediaHashes:  make(map[opc.PartName][32]byte),
+		pk:            pk,
+		main:          main,
+		overrides:     make(map[opc.PartName][]byte),
+		addedParts:    make(map[opc.PartName]opc.AddedPart),
+		deletedParts:  make(map[opc.PartName]bool),
+		partDocs:      make(map[opc.PartName]*partDocEntry),
+		mediaHashes:   make(map[opc.PartName][32]byte),
+		relsCache:     make(map[opc.PartName]*relsEntry),
+		styleEnvCache: make(map[opc.PartName]*styleEnvEntry),
 	}
 	p.seedShapeIDAlloc()
 	return p, nil
@@ -188,15 +212,17 @@ func Open(path string, opts ...OpenOption) (*Presentation, error) {
 		return nil, Annotate(mapOCError(err), "Presentation.Open")
 	}
 	p := &Presentation{
-		pk:           pk,
-		main:         main,
-		srcPath:      path,
-		srcFile:      f,
-		overrides:    make(map[opc.PartName][]byte),
-		addedParts:   make(map[opc.PartName]opc.AddedPart),
-		deletedParts: make(map[opc.PartName]bool),
-		partDocs:     make(map[opc.PartName]*partDocEntry),
-		mediaHashes:  make(map[opc.PartName][32]byte),
+		pk:            pk,
+		main:          main,
+		srcPath:       path,
+		srcFile:       f,
+		overrides:     make(map[opc.PartName][]byte),
+		addedParts:    make(map[opc.PartName]opc.AddedPart),
+		deletedParts:  make(map[opc.PartName]bool),
+		partDocs:      make(map[opc.PartName]*partDocEntry),
+		mediaHashes:   make(map[opc.PartName][32]byte),
+		relsCache:     make(map[opc.PartName]*relsEntry),
+		styleEnvCache: make(map[opc.PartName]*styleEnvEntry),
 	}
 	p.seedShapeIDAlloc()
 	return p, nil
@@ -222,13 +248,15 @@ func OpenReader(r io.ReaderAt, size int64, opts ...OpenOption) (*Presentation, e
 		return nil, Annotate(mapOCError(err), "Presentation.OpenReader")
 	}
 	p := &Presentation{
-		pk:           pk,
-		main:         main,
-		overrides:    make(map[opc.PartName][]byte),
-		addedParts:   make(map[opc.PartName]opc.AddedPart),
-		deletedParts: make(map[opc.PartName]bool),
-		partDocs:     make(map[opc.PartName]*partDocEntry),
-		mediaHashes:  make(map[opc.PartName][32]byte),
+		pk:            pk,
+		main:          main,
+		overrides:     make(map[opc.PartName][]byte),
+		addedParts:    make(map[opc.PartName]opc.AddedPart),
+		deletedParts:  make(map[opc.PartName]bool),
+		partDocs:      make(map[opc.PartName]*partDocEntry),
+		mediaHashes:   make(map[opc.PartName][32]byte),
+		relsCache:     make(map[opc.PartName]*relsEntry),
+		styleEnvCache: make(map[opc.PartName]*styleEnvEntry),
 	}
 	p.seedShapeIDAlloc()
 	return p, nil
@@ -514,6 +542,8 @@ func (p *Presentation) commit() {
 	p.rev++
 	p.partDocs = make(map[opc.PartName]*partDocEntry) // 全部缓存随 revision 失效
 	p.mediaHashes = make(map[opc.PartName][32]byte)   // 同上（媒体去重哈希）
+	p.relsCache = make(map[opc.PartName]*relsEntry)
+	p.styleEnvCache = make(map[opc.PartName]*styleEnvEntry)
 }
 
 // partBytes 是读取视图：优先已提交补丁/新增，其次包内原始内容。
@@ -698,10 +728,6 @@ func planReport(rev uint64, plan *opc.SavePlan, deterministic bool, stats opc.Wr
 	for _, name := range plan.ChangedParts {
 		r.ChangedParts = append(r.ChangedParts, string(name))
 	}
-	for _, d := range plan.Diagnostics {
-		r.Diagnostics = append(r.Diagnostics, Diagnostic{
-			Code: d.Code, Severity: SeverityInfo, Part: string(d.Part), Message: d.Message,
-		})
-	}
+	r.Diagnostics = planDiagnostics(plan)
 	return r
 }

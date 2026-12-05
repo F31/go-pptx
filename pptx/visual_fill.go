@@ -351,16 +351,32 @@ var fillChildNames = map[string]bool{"noFill": true, "solidFill": true, "gradFil
 
 // setSpPrChild 在 spPr 内替换/插入 fill 或 line 子元素。
 func (s *shapeNode) setSpPrChild(op, frag, family string) error {
+	doc, patch, err := s.spPrChildPatch(op, frag, family)
+	if err != nil {
+		return err
+	}
+	out, err := xmlstore.ApplyPatches(doc.Original(), []xmlstore.SpanPatch{patch})
+	if err != nil {
+		return Annotate(mapXMLError(err), op)
+	}
+	if err := applySinglePartPatch(s.p, s.part, out); err != nil {
+		return Annotate(err, op)
+	}
+	return nil
+}
+
+// spPrChildPatch 返回 spPr 内 fill/line 的唯一补丁，供单形状与批量入口复用。
+func (s *shapeNode) spPrChildPatch(op, frag, family string) (*xmlstore.XMLDocument, xmlstore.SpanPatch, error) {
 	doc, el, err := s.locate()
 	if err != nil {
-		return Annotate(err, op)
+		return nil, xmlstore.SpanPatch{}, Annotate(err, op)
 	}
 	sp := childOfKind(doc, el, nsPresentationML, "spPr", 0)
 	if sp == nil {
-		return &OperationError{Op: op, Part: string(s.part), Message: "shape has no p:spPr", Err: ErrUnsupportedEdit}
+		return nil, xmlstore.SpanPatch{}, &OperationError{Op: op, Part: string(s.part), Message: "shape has no p:spPr", Err: ErrUnsupportedEdit}
 	}
 	if sp.SelfClosing() {
-		return &OperationError{Op: op, Part: string(s.part), Message: "p:spPr is self-closing", Err: ErrUnsupportedEdit}
+		return nil, xmlstore.SpanPatch{}, &OperationError{Op: op, Part: string(s.part), Message: "p:spPr is self-closing", Err: ErrUnsupportedEdit}
 	}
 	var existing *xmlstore.NodeRecord
 	for _, cid := range sp.Children {
@@ -378,15 +394,7 @@ func (s *shapeNode) setSpPrChild(op, frag, family string) error {
 		}
 	}
 	if existing != nil {
-		patch := xmlstore.SpanPatch{Start: existing.Source.Start, End: existing.Source.End, Replacement: []byte(frag)}
-		out, err := xmlstore.ApplyPatches(doc.Original(), []xmlstore.SpanPatch{patch})
-		if err != nil {
-			return Annotate(mapXMLError(err), op)
-		}
-		if err := applySinglePartPatch(s.p, s.part, out); err != nil {
-			return Annotate(err, op)
-		}
-		return nil
+		return doc, xmlstore.SpanPatch{Start: existing.Source.Start, End: existing.Source.End, Replacement: []byte(frag)}, nil
 	}
 	var anchor *xmlstore.NodeRecord
 	for _, cid := range sp.Children {
@@ -412,14 +420,7 @@ func (s *shapeNode) setSpPrChild(op, frag, family string) error {
 		patch, err = xmlstore.AppendChild(sp, []byte(frag))
 	}
 	if err != nil {
-		return Annotate(mapXMLError(err), op)
+		return nil, xmlstore.SpanPatch{}, Annotate(mapXMLError(err), op)
 	}
-	out, err := xmlstore.ApplyPatches(doc.Original(), []xmlstore.SpanPatch{patch})
-	if err != nil {
-		return Annotate(mapXMLError(err), op)
-	}
-	if err := applySinglePartPatch(s.p, s.part, out); err != nil {
-		return Annotate(err, op)
-	}
-	return nil
+	return doc, patch, nil
 }

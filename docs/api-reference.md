@@ -8,10 +8,10 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 221 |
+| Exported types | 224 |
 | Top-level functions | 44 |
-| Exported methods | 196 |
-| Constants | 164 |
+| Exported methods | 210 |
+| Constants | 168 |
 | Package vars & error sentinels | 18 |
 
 ## Types
@@ -73,6 +73,7 @@ Kind: struct
 - `func (AutoShape) Placeholder() (string, uint32, bool)`
 - `func (AutoShape) SetAltText(text string) error`
 - `func (AutoShape) SetDecorative(decorative bool) error`
+- `func (AutoShape) SetGeometry(preset string) error`
 - `func (AutoShape) SetLink(spec LinkSpec) error`
 - `func (AutoShape) TextFrame() (*TextFrame, error)`
 
@@ -221,11 +222,19 @@ Kind: struct
 
 **Methods:**
 
+- `func (Cell) Anchor() (string, error)`
+- `func (Cell) Borders() (CellBordersSpec, error)`
 - `func (Cell) Column() int`
 - `func (Cell) EffectiveCellStyle() (EffectiveCellStyle, []Diagnostic, error)`
+- `func (Cell) Fill() (*CellFillSpec, error)`
 - `func (Cell) IsContinuation() (bool, error)`
 - `func (Cell) IsMerged() (bool, error)`
+- `func (Cell) Margins() (CellMargins, error)`
 - `func (Cell) Row() int`
+- `func (Cell) SetAnchor(anchor string) error`
+- `func (Cell) SetBorders(spec CellBordersSpec) error`
+- `func (Cell) SetFill(spec *CellFillSpec) error`
+- `func (Cell) SetMargins(m CellMargins) error`
 - `func (Cell) Spans() (int, error)`
 - `func (Cell) TextFrame() (*TextFrame, error)`
 
@@ -987,6 +996,7 @@ Kind: struct
 - `func (Presentation) Masters() ([]*MasterRef, error)`
 - `func (Presentation) MoveSlide(id SlideID, index int) error`
 - `func (Presentation) PlanTimingSync(_ context.Context, opts TimingSyncOptions) (TimingPlan, error)`
+- `func (Presentation) PreviewSave() (SavePreview, error)`
 - `func (Presentation) RemoveSlide(id SlideID) error`
 - `func (Presentation) RemoveUnusedLayouts() (int, error)`
 - `func (Presentation) Revision() uint64`
@@ -1109,6 +1119,18 @@ Kind: struct
 
 Kind: `type`
 
+### `SavePartAction`
+
+Kind: `type`
+
+### `SavePartPreview`
+
+Kind: struct
+
+### `SavePreview`
+
+Kind: struct
+
 ### `SaveReport`
 
 Kind: struct
@@ -1205,6 +1227,8 @@ Kind: struct
 - `func (Slide) SetAdvanceAfter(d time.Duration) error`
 - `func (Slide) SetBackground(ctx context.Context, spec BackgroundSpec) error`
 - `func (Slide) SetShapePosition(id ShapeID, x, y EMU) error`
+- `func (Slide) SetShapesFill(ids []ShapeID, spec FillSpec) error`
+- `func (Slide) SetShapesLine(ids []ShapeID, spec LineSpec) error`
 - `func (Slide) SetSpeakerNotes(text string) error`
 - `func (Slide) SetTransition(spec TransitionSpec) error`
 - `func (Slide) Shapes() ([]Shape, error)`
@@ -1302,6 +1326,8 @@ Kind: struct
 - `func (TableShape) RowHeight(row int) (EMU, error)`
 - `func (TableShape) SetColumnWidth(col int, w EMU) error`
 - `func (TableShape) SetRowHeight(row int, h EMU) error`
+- `func (TableShape) SetStyleFlags(f TableStyleFlags) error`
+- `func (TableShape) SetStyleID(id string) error`
 - `func (TableShape) StyleFlags() (TableStyleFlags, error)`
 - `func (TableShape) StyleID() (string, error)`
 - `func (TableShape) Unmerge(r CellRange) error`
@@ -1665,6 +1691,10 @@ Kind: struct
 - `ReplaceEqualLengthPerRune`
 - `ReplaceExplicitStyle`
 - `ReplaceFirstCharacter`
+- `SavePartAdd`
+- `SavePartCopy`
+- `SavePartDelete`
+- `SavePartPatch`
 - `SeverityError`
 - `SeverityInfo`
 - `SeverityWarning`

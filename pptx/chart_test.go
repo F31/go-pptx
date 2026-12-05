@@ -428,7 +428,7 @@ func TestChartSetData_CacheAndWorkbookConsistent(t *testing.T) {
 	}
 }
 
-func TestChartSetData_RejectsForeignLayout(t *testing.T) {
+func TestChartSetData_PatchesForeignLayoutPreservingExtras(t *testing.T) {
 	p := audioDeck(t)
 	defer p.Close()
 	s := SlidesOf(t, p)[0]
@@ -436,7 +436,62 @@ func TestChartSetData_RejectsForeignLayout(t *testing.T) {
 		t.Fatalf("AddChart: %v", err)
 	}
 	cs := chartShapesOf(t, s)[0]
-	// 模拟外部/客户端改写：在系列内附加 c:dPt（白名单之外）。
+	// 模拟外部/客户端改写：在系列内附加 c:dPt（规范白名单之外）。
+	before := mustPartBytes(t, p, "/ppt/charts/chart1.xml")
+	tampered := bytes.Replace(before, []byte(`<c:idx val="0"/><c:order val="0"/>`),
+		[]byte(`<c:idx val="0"/><c:order val="0"/><c:dPt><c:idx val="0"/></c:dPt>`), 1)
+	if bytes.Equal(tampered, before) {
+		t.Fatal("fixture injection failed (anchor not found)")
+	}
+	if err := p.stagePatch("/ppt/charts/chart1.xml", tampered); err != nil {
+		t.Fatalf("stagePatch: %v", err)
+	}
+	p.commit()
+
+	newData := ChartData{
+		Type:       ChartBar,
+		Title:      "外部图表（更新）",
+		Categories: []string{"X", "Y", "Z"},
+		Series: []ChartSeries{
+			{Name: "S1", Values: []float64{1, 2, 3}},
+			{Name: "S2", Values: []float64{4, 5, 6}},
+		},
+	}
+	if err := cs.SetData(newData); err != nil {
+		t.Fatalf("SetData: %v", err)
+	}
+	chartXML := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(chartXML, "<c:dPt>") {
+		t.Error("SetData must preserve foreign c:dPt")
+	}
+	if !strings.Contains(chartXML, "Sheet1!$A$2:$A$4") || !strings.Contains(chartXML, "Sheet1!$B$2:$B$4") {
+		t.Errorf("chart references not updated: %s", chartXML)
+	}
+	got, err := cs.Data()
+	if err != nil {
+		t.Fatalf("Data: %v", err)
+	}
+	if got.Title != newData.Title || len(got.Categories) != 3 || len(got.Series) != 2 {
+		t.Fatalf("Data = %+v", got)
+	}
+	if got.Series[0].Name != "S1" || got.Series[0].Values[2] != 3 || got.Series[1].Values[0] != 4 {
+		t.Errorf("data not updated: %+v", got.Series)
+	}
+	wbBytes := mustPartBytes(t, p, "/ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
+	cells := workbookCells(t, wbBytes)
+	if cells["B1"] != "S1" || cells["A4"] != "Z" || cells["B4"] != "3" || cells["C4"] != "6" {
+		t.Errorf("workbook not updated: %v", cells)
+	}
+}
+
+func TestChartSetData_RejectsForeignLayoutSeriesCountChange(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	if _, err := s.AddChart(context.Background(), chartSpecFixture()); err != nil {
+		t.Fatalf("AddChart: %v", err)
+	}
+	cs := chartShapesOf(t, s)[0]
 	before := mustPartBytes(t, p, "/ppt/charts/chart1.xml")
 	tampered := bytes.Replace(before, []byte(`<c:idx val="0"/><c:order val="0"/>`),
 		[]byte(`<c:idx val="0"/><c:order val="0"/><c:dPt><c:idx val="0"/></c:dPt>`), 1)
@@ -1463,4 +1518,91 @@ func TestChartAddChart_AxisNumberFormat(t *testing.T) {
 	if err != nil || data.Axes == nil || data.Axes.ValueNumberFormat != "#,##0" || data.Axes.CategoryNumberFormat != "@" {
 		t.Fatalf("Data = %+v, %v", data, err)
 	}
+}
+
+func TestChartSetData_PatchesForeignComboAndScatter(t *testing.T) {
+	t.Run("combo", func(t *testing.T) {
+		p := audioDeck(t)
+		defer p.Close()
+		s := SlidesOf(t, p)[0]
+		spec := chartSpecFixture()
+		spec.LineSeries = []ChartSeries{{Name: "L", Values: []float64{11, 22, 16}}}
+		spec.AreaSeries = []ChartSeries{{Name: "A", Values: []float64{2, 3, 4}}}
+		if _, err := s.AddChart(context.Background(), spec); err != nil {
+			t.Fatalf("AddChart: %v", err)
+		}
+		cs := chartShapesOf(t, s)[0]
+		before := mustPartBytes(t, p, "/ppt/charts/chart1.xml")
+		tampered := bytes.Replace(before, []byte(`<c:idx val="0"/><c:order val="0"/>`),
+			[]byte(`<c:idx val="0"/><c:order val="0"/><c:dPt><c:idx val="0"/></c:dPt>`), 1)
+		if err := p.stagePatch("/ppt/charts/chart1.xml", tampered); err != nil {
+			t.Fatalf("stagePatch: %v", err)
+		}
+		p.commit()
+		cur, err := cs.Data()
+		if err != nil {
+			t.Fatalf("Data: %v", err)
+		}
+		cur.Categories = []string{"A", "B", "C", "D"}
+		for i := range cur.Series {
+			cur.Series[i].Values = []float64{float64(i + 1), float64(i + 2), float64(i + 3), float64(i + 4)}
+		}
+		for i := range cur.LineSeries {
+			cur.LineSeries[i].Values = []float64{5, 6, 7, 8}
+		}
+		for i := range cur.AreaSeries {
+			cur.AreaSeries[i].Values = []float64{9, 10, 11, 12}
+		}
+		if err := cs.SetData(cur); err != nil {
+			t.Fatalf("SetData: %v", err)
+		}
+		got, err := cs.Data()
+		if err != nil {
+			t.Fatalf("Data after: %v", err)
+		}
+		if len(got.Categories) != 4 || got.Series[0].Values[3] != 4 ||
+			got.LineSeries[0].Values[3] != 8 || got.AreaSeries[0].Values[3] != 12 {
+			t.Fatalf("combo data not updated: %+v", got)
+		}
+		if !strings.Contains(string(mustPartBytes(t, p, "/ppt/charts/chart1.xml")), "<c:dPt>") {
+			t.Error("combo SetData must preserve foreign c:dPt")
+		}
+	})
+
+	t.Run("scatter", func(t *testing.T) {
+		p := audioDeck(t)
+		defer p.Close()
+		s := SlidesOf(t, p)[0]
+		spec := chartSpecFixture()
+		spec.Type = ChartScatter
+		spec.Categories = nil
+		spec.Series = []ChartSeries{{Name: "S", XValues: []float64{1, 2, 3}, Values: []float64{4, 5, 6}}}
+		if _, err := s.AddChart(context.Background(), spec); err != nil {
+			t.Fatalf("AddChart: %v", err)
+		}
+		cs := chartShapesOf(t, s)[0]
+		before := mustPartBytes(t, p, "/ppt/charts/chart1.xml")
+		tampered := bytes.Replace(before, []byte(`<c:idx val="0"/><c:order val="0"/>`),
+			[]byte(`<c:idx val="0"/><c:order val="0"/><c:dPt><c:idx val="0"/></c:dPt>`), 1)
+		if err := p.stagePatch("/ppt/charts/chart1.xml", tampered); err != nil {
+			t.Fatalf("stagePatch: %v", err)
+		}
+		p.commit()
+		newData := ChartData{Type: ChartScatter, Series: []ChartSeries{{
+			Name: "S2", XValues: []float64{1, 2, 3, 4}, Values: []float64{10, 20, 30, 40},
+		}}}
+		if err := cs.SetData(newData); err != nil {
+			t.Fatalf("SetData: %v", err)
+		}
+		got, err := cs.Data()
+		if err != nil {
+			t.Fatalf("Data after: %v", err)
+		}
+		if got.Series[0].Name != "S2" || len(got.Series[0].XValues) != 4 || got.Series[0].Values[3] != 40 {
+			t.Fatalf("scatter data not updated: %+v", got)
+		}
+		if !strings.Contains(string(mustPartBytes(t, p, "/ppt/charts/chart1.xml")), "<c:dPt>") {
+			t.Error("scatter SetData must preserve foreign c:dPt")
+		}
+	})
 }

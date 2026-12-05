@@ -1,6 +1,6 @@
 // Command apidoc 生成 pptx 门面的英文 API 接口参考文档（纯 AST 驱动，
 // 结构化输出 Markdown）。计数口径与 pptx/api_surface_test.go 的 golden
-// 一致（210 types / 40 顶层函数 / 195 导出方法 / 164 常量 / 18 哨兵）。
+// 一致（224 types / 44 顶层函数 / 210 导出方法 / 168 常量 / 18 哨兵）。
 // 仅 std-lib。产物：docs/api-reference.md
 package main
 

@@ -31,7 +31,7 @@ import (
 
 // v1.0 冻结的计数不变量（grep 无法可靠复现，一律以 AST 口径为准）。
 const (
-	wantExportedTypes = 221 // 根包导出 type 总数（含 5 个 type alias）
+	wantExportedTypes = 224 // 根包导出 type 总数（含 5 个 type alias）
 	// ↑ 163 → 166（v2.0.x，2026-09-17）：导出签名此前直接引用 internal/opc 的
 	//   Budget / Durability / PartName，Go 的 internal 规则让外部模块无法引用它们
 	//   ——WithBudget/WithNewBudget/WithSaveDurability/PartBytes 以及
@@ -53,7 +53,7 @@ const (
 	//   不在任何维度内，见 loadAPISurface 的注释说明。
 	wantStableSymbols        = 96  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + Durability 2 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
 	wantExperimentalSections = 0   // 带 "// Experimental:" 段的顶层声明数（D-5 全部升 Stable，ADR-023）
-	wantStableMethods        = 183 // Stable type 上的导出方法数（131 + PartName 3 + Slide.AddTable + DETER/UNIT 4 + GridBorders 2 + v2.2 Batch 5 + Presentation.AddSlideWithPlaceholders/SlideSize 2 + Slide.NewBatch 1）
+	wantStableMethods        = 189 // Stable type 上的导出方法数（131 + PartName 3 + Slide.AddTable + DETER/UNIT 4 + GridBorders 2 + v2.2 Batch 5 + Presentation.AddSlideWithPlaceholders/SlideSize 2 + Slide.NewBatch 1 + TableShape.SetStyleFlags/SetStyleID 2 + AutoShape.SetGeometry 1 + Slide.SetShapesFill/SetShapesLine 2 + Presentation.PreviewSave 1）
 	// ↑ 131 → 134：PartName 别名升 Stable 后，其在 internal/opc 上声明的三个导出
 	//   方法（String/Valid/EntryName）经 addAliasMethods 计入 Stable 方法面——它们
 	//   正是外部读取 Part 字段后需要的辅助能力，纳入冻结属预期。
@@ -93,7 +93,7 @@ var goldenExportedTypes = []string{
 	"PlaybackSpec", "PlaybackTrigger", "Point", "Presentation", "PtRect", "Quad",
 	"Rect", "ReflectionSpec", "ReplaceHit", "ReplaceMode", "ReplaceOption", "ReplaceResult", "ResolveContext",
 	"ResolvedColor", "ResolvedFont", "ResolvedValue", "RunProps", "RunSpec", "RunSymbol",
-	"SVGPictureSpec", "SaveOption", "SaveReport", "Scene3DInfo", "Severity", "ShadowSpec", "Shape",
+	"SVGPictureSpec", "SaveOption", "SavePartAction", "SavePartPreview", "SavePreview", "SaveReport", "Scene3DInfo", "Severity", "ShadowSpec", "Shape",
 	"Shape3DInfo", "ShapeID", "ShapeKind", "SoftEdgeSpec", "Slide", "SlideID", "SlideSize",
 	"Spacing", "SplitAxis", "SplitDir", "StyleMatrixRef", "StyleMatrixRefsProvider", "StylePart",
 	"StyleSource", "StyleStep", "StyleToggle", "TabStop", "TableShape", "TableSpec",
@@ -140,7 +140,7 @@ var goldenExperimentalSymbols = []string{}
 //     追加式只读公开方法，零字节/零写入变更，binary-compat）
 var goldenStableMethods = []string{
 	"AudioShape.AudioSource", "AudioShape.Kind", "AudioShape.Profile", "AudioShape.Role",
-	"AudioShape.SetPlayback", "AutoShape.Kind", "AutoShape.Link", "AutoShape.Placeholder", "AutoShape.SetAltText",
+	"AudioShape.SetPlayback", "AutoShape.Kind", "AutoShape.Link", "AutoShape.Placeholder", "AutoShape.SetAltText", "AutoShape.SetGeometry",
 	"AutoShape.SetDecorative", "AutoShape.SetLink", "AutoShape.TextFrame", "Batch.AddAutoShape", "Batch.AddChart",
 	"Batch.AddPicture", "Batch.AddTable", "Batch.AddTextBox", "Batch.Commit",
 	"Batch.Len", "CapabilityStatus.MarshalJSON", "CapabilityStatus.String", "CapabilityStatus.UnmarshalJSON",
@@ -157,7 +157,7 @@ var goldenStableMethods = []string{
 	"Presentation.Capability", "Presentation.Close", "Presentation.CopySlideFrom", "Presentation.CoreProperties",
 	"Presentation.CustomProperties", "Presentation.DebugAudioXML", "Presentation.DebugVideoXML", "Presentation.LayoutInfo",
 	"Presentation.Layouts", "Presentation.Master", "Presentation.Masters", "Presentation.MoveSlide",
-	"Presentation.PlanTimingSync", "Presentation.RemoveSlide", "Presentation.RemoveUnusedLayouts", "Presentation.Revision",
+	"Presentation.PlanTimingSync", "Presentation.PreviewSave", "Presentation.RemoveSlide", "Presentation.RemoveUnusedLayouts", "Presentation.Revision",
 	"Presentation.Save", "Presentation.SetChartWorkbookBuilder", "Presentation.SetCoreProperties", "Presentation.SetCustomProperty",
 	"Presentation.Slide", "Presentation.SlideByID", "Presentation.SlideSize", "Presentation.Slides",
 	"Presentation.SyncTimingToAudio", "Presentation.Theme", "Presentation.Validate", "Presentation.Write",
@@ -168,13 +168,14 @@ var goldenStableMethods = []string{
 	"Slide.AddTextBoxPt", "Slide.AddVideo", "Slide.AdvanceAfter", "Slide.Background",
 	"Slide.Clone", "Slide.EnsureSpeakerNotes", "Slide.HasTiming", "Slide.Hidden",
 	"Slide.ID", "Slide.MoveShape", "Slide.Name", "Slide.NewBatch", "Slide.SetShapePosition",
+	"Slide.SetShapesFill", "Slide.SetShapesLine",
 	"Slide.NotesPart", "Slide.PartName", "Slide.Placeholders", "Slide.RemoveShape",
 	"Slide.RemoveTransition", "Slide.SetAdvanceAfter", "Slide.SetBackground", "Slide.SetSpeakerNotes",
 	"Slide.SetTransition", "Slide.Shapes", "Slide.SpeakerNotes", "Slide.SpeakerNotesText",
 	"Slide.TimingTreeRaw", "Slide.Transition", "Slide.UpsertNarration", "TableShape.Cell",
 	"TableShape.ColumnCount", "TableShape.ColumnWidth", "TableShape.EffectiveCellStyles", "TableShape.Kind", "TableShape.Merge",
 	"TableShape.RowCount", "TableShape.RowHeight", "TableShape.SetColumnWidth", "TableShape.SetRowHeight",
-	"TableShape.StyleFlags", "TableShape.StyleID", "TableShape.Unmerge", "TextFrame.AddParagraph",
+	"TableShape.SetStyleFlags", "TableShape.SetStyleID", "TableShape.StyleFlags", "TableShape.StyleID", "TableShape.Unmerge", "TextFrame.AddParagraph",
 	"TextFrame.BodyProps", "TextFrame.Paragraphs", "TextFrame.ReplaceText", "TextFrame.SetBodyProps",
 	"TextFrame.SetPlainText", "TextRun.AdvancedProps", "TextRun.EffectiveFont", "TextRun.ExplicitFont",
 	"TextRun.Link", "TextRun.ResetFontProperty", "TextRun.SetFont", "TextRun.SetLink", "TextRun.SetText", "TextRun.Text",
