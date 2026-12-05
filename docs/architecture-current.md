@@ -590,3 +590,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartSeries.Marker` 写/读 `c:ser/c:marker`。
 - 决策见 `docs/adr/ADR-092-chart-series-marker.md`。
+
+
+## Update 2026-12-05: v2.4.3 Chart Axis Gridlines
+
+- `ChartAxisOptions` 支持值轴/类别轴主次网格线。
+- 决策见 `docs/adr/ADR-093-chart-axis-gridlines.md`。

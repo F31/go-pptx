@@ -253,7 +253,10 @@ func CanonicalAxExtensions(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord, a
 		if cn.Namespace != nsChartML {
 			return false
 		}
-		if !strIn(cn.Local(), "axId", "scaling", "delete", "axPos", "crossAx", "min", "max", "title") {
+		if !strIn(cn.Local(), "axId", "scaling", "delete", "axPos", "crossAx", "min", "max", "title", "majorGridlines", "minorGridlines") {
+			return false
+		}
+		if (cn.Local() == "majorGridlines" || cn.Local() == "minorGridlines") && !canonicalGridlines(doc, cn) {
 			return false
 		}
 		if cn.Local() == "title" && !CanonicalTitleSubtree(doc, cn) {
@@ -275,6 +278,24 @@ func CanonicalAxExtensions(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord, a
 		}
 	}
 	return true
+}
+
+func canonicalGridlines(doc *xmlstore.XMLDocument, g *xmlstore.NodeRecord) bool {
+	if len(g.Children) == 0 {
+		return true
+	}
+	if len(g.Children) != 1 {
+		return false
+	}
+	sp := doc.Node(g.Children[0])
+	if sp.Namespace != nsChartML || sp.Local() != "spPr" || len(sp.Children) != 1 {
+		return false
+	}
+	ln := doc.Node(sp.Children[0])
+	if ln.Namespace != nsDrawingML || ln.Local() != "ln" {
+		return false
+	}
+	return canonicalChartLn(doc, ln)
 }
 
 // CanonicalLegend 校验 legend 子元素白名单。
@@ -523,6 +544,9 @@ func canonicalChartSolidFill(doc *xmlstore.XMLDocument, solid *xmlstore.NodeReco
 func canonicalChartLn(doc *xmlstore.XMLDocument, ln *xmlstore.NodeRecord) bool {
 	if len(ln.Children) == 0 {
 		return true
+	}
+	if noFill := childOfKind(doc, ln, nsDrawingML, "noFill", 0); noFill != nil {
+		return len(ln.Children) == 1 && len(noFill.Children) == 0
 	}
 	solid := childOfKind(doc, ln, nsDrawingML, "solidFill", 0)
 	if solid == nil || len(ln.Children) != 1 {

@@ -333,6 +333,8 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 			}
 			sb.WriteString(`<c:catAx><c:axId val="` + strconv.Itoa(catAxID+2) + `"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="` + del + `"/><c:axPos val="b"/>` + title + `<c:crossAx val="` + strconv.Itoa(valAxID+2) + `"/></c:catAx>`)
 			secOpts := axOpts
+			secOpts.ValueMajorGridlines = nil
+			secOpts.ValueMinorGridlines = nil
 			secOpts.Position = "r"
 			secOpts.ValueTitle = axOpts.SecondaryValueTitle
 			secOpts.ValueTitleRotation = axOpts.SecondaryValueTitleRotation

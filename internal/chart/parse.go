@@ -576,6 +576,31 @@ func ParseChartErrBars(doc *xmlstore.XMLDocument, eb *xmlstore.NodeRecord) *Char
 }
 
 // ParseChartAxes 读回 catAx/dateAx/valAx 扩展配置与轴标题。
+func parseChartGridlines(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord, local string) *ChartGridlines {
+	n := childOfKind(doc, ax, nsChartML, local, 0)
+	if n == nil {
+		return nil
+	}
+	g := &ChartGridlines{}
+	sp := childOfKind(doc, n, nsChartML, "spPr", 0)
+	if sp == nil {
+		return g
+	}
+	ln := childOfKind(doc, sp, nsDrawingML, "ln", 0)
+	if ln == nil {
+		return g
+	}
+	if v, ok := ln.Attr("", "w"); ok {
+		g.Width, _ = strconv.ParseInt(v, 10, 64)
+	}
+	if childOfKind(doc, ln, nsDrawingML, "noFill", 0) != nil {
+		g.NoLine = true
+	} else if sf := childOfKind(doc, ln, nsDrawingML, "solidFill", 0); sf != nil {
+		g.Line = parseChartColor(doc, sf)
+	}
+	return g
+}
+
 func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *ChartAxisOptions {
 	out := &ChartAxisOptions{}
 	catAx := childOfKind(doc, plotArea, nsChartML, "catAx", 0)
@@ -589,6 +614,8 @@ func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *C
 		if p, ok := catAx.Attr("", "axPos"); ok {
 			out.Position = p
 		}
+		out.CategoryMajorGridlines = parseChartGridlines(doc, catAx, "majorGridlines")
+		out.CategoryMinorGridlines = parseChartGridlines(doc, catAx, "minorGridlines")
 		out.CategoryTitle, out.CategoryTitleFontSize, out.CategoryTitleFontFamily, out.CategoryTitleRotation = parseAxisTitle(doc, catAx)
 		out.CategoryTitleRuns = axisTitleRuns(doc, catAx)
 		if out.CategoryTitle != "" {
@@ -635,6 +662,8 @@ func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *C
 		if p, ok := valAx.Attr("", "axPos"); ok {
 			out.Position = p
 		}
+		out.ValueMajorGridlines = parseChartGridlines(doc, valAx, "majorGridlines")
+		out.ValueMinorGridlines = parseChartGridlines(doc, valAx, "minorGridlines")
 		out.ValueTitle, out.ValueTitleFontSize, out.ValueTitleFontFamily, out.ValueTitleRotation = parseAxisTitle(doc, valAx)
 		out.ValueTitleRuns = axisTitleRuns(doc, valAx)
 		if out.TitleFontSize == 0 && out.TitleFontFamily == "" {

@@ -8,7 +8,7 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 220 |
+| Exported types | 221 |
 | Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
@@ -314,6 +314,12 @@ Kind: `type`
 ### `ChartErrorType`
 
 Kind: `type`
+
+### `ChartGridlines`
+
+Kind: `type`
+
+**Stability:** Stable
 
 ### `ChartLegendBorder`
 

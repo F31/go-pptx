@@ -508,7 +508,25 @@ func validateChartTitleRuns(runs []ChartTitleRun, op string) error {
 }
 
 // ValidateAxisOptions 校验轴扩展。
+func validateGridlines(g *ChartGridlines, op string) error {
+	if g == nil {
+		return nil
+	}
+	if g.Width < 0 {
+		return &ValidationError{Op: op, Message: "gridlines width must be >= 0", Sentinel: ErrInvalidArgument}
+	}
+	if err := validateChartColor(g.Line, op, 0, "Gridlines.Line"); err != nil {
+		return err
+	}
+	return nil
+}
+
 func ValidateAxisOptions(a ChartAxisOptions, op string) error {
+	for _, g := range []*ChartGridlines{a.ValueMajorGridlines, a.ValueMinorGridlines, a.CategoryMajorGridlines, a.CategoryMinorGridlines} {
+		if err := validateGridlines(g, op); err != nil {
+			return err
+		}
+	}
 	if a.ValueLogBase < 0 || (a.ValueLogBase != 0 && (a.ValueLogBase < 2 || a.ValueLogBase > 32)) {
 		return &ValidationError{
 			Op: op, Message: "Axes ValueLogBase must be 0 or in [2,32]",
@@ -698,6 +716,32 @@ func BuildTrendlineFragment(t ChartTrendline) (string, error) {
 	return frag.String(), nil
 }
 
+func chartGridlinesXML(tag string, g *ChartGridlines) (string, error) {
+	if g == nil {
+		return "", nil
+	}
+	if !g.NoLine && g.Line.RGB == "" && g.Line.Scheme == "" && g.Width == 0 {
+		return `<c:` + tag + `/>`, nil
+	}
+	var b strings.Builder
+	b.WriteString(`<c:` + tag + `><c:spPr><a:ln`)
+	if g.Width > 0 {
+		b.WriteString(` w="` + strconv.FormatInt(g.Width, 10) + `"`)
+	}
+	b.WriteString(`>`)
+	if g.NoLine {
+		b.WriteString(`<a:noFill/>`)
+	} else if g.Line.RGB != "" || g.Line.Scheme != "" {
+		color, err := chartColorXML(g.Line)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(`<a:solidFill>` + color + `</a:solidFill>`)
+	}
+	b.WriteString(`</a:ln></c:spPr></c:` + tag + `>`)
+	return b.String(), nil
+}
+
 // BuildCatOrDateAxFragment 构造类别轴（catAx 或 dateAx）。
 func BuildCatOrDateAxFragment(a ChartAxisOptions, catAxID, valAxID int) (string, error) {
 	tag := "c:catAx"
@@ -713,9 +757,17 @@ func BuildCatOrDateAxFragment(a ChartAxisOptions, catAxID, valAxID int) (string,
 	if err != nil {
 		return "", err
 	}
+	major, err := chartGridlinesXML("majorGridlines", a.CategoryMajorGridlines)
+	if err != nil {
+		return "", err
+	}
+	minor, err := chartGridlinesXML("minorGridlines", a.CategoryMinorGridlines)
+	if err != nil {
+		return "", err
+	}
 	return `<` + tag + `><c:axId val="` + strconv.Itoa(catAxID) + `"/>` +
 		`<c:scaling><c:orientation val="minMax"/></c:scaling>` +
-		`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + title +
+		`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + major + minor + title +
 		`<c:crossAx val="` + strconv.Itoa(valAxID) + `"/></` + tag + `>`, nil
 }
 
@@ -738,7 +790,15 @@ func BuildValAxFragment(a ChartAxisOptions, axID, crossAxID int) (string, error)
 	if a.Position != "" {
 		axPos = a.Position
 	}
-	frag.WriteString(`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + title)
+	major, err := chartGridlinesXML("majorGridlines", a.ValueMajorGridlines)
+	if err != nil {
+		return "", err
+	}
+	minor, err := chartGridlinesXML("minorGridlines", a.ValueMinorGridlines)
+	if err != nil {
+		return "", err
+	}
+	frag.WriteString(`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + major + minor + title)
 	if a.Min.Set {
 		frag.WriteString(`<c:min val="` + ChartNumber(a.Min.Value) + `"/>`)
 	}

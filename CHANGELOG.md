@@ -15,6 +15,7 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 - **系列级数据标签**：`ChartSeries.DataLabel`（主系列 + 常见 overlay，位置按图表类型限制）。
 - **图表系列样式**：`ChartSeries.Style` 纯色填充/线条。
 - **图表系列标记**：`ChartSeries.Marker` 支持 symbol/size/纯色。
+- **图表轴网格线**：`ChartAxisOptions` 支持主/次网格线颜色、线宽与隐藏。
 
 ## [2.4.2] - 2026-12-05
 

@@ -1421,3 +1421,26 @@ func TestChartAddChart_SeriesMarker(t *testing.T) {
 		t.Fatalf("bad marker err = %v", err)
 	}
 }
+
+func TestChartAddChart_Gridlines(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Axes = &ChartAxisOptions{
+		ValueMajorGridlines:    &ChartGridlines{Line: ChartColor{Scheme: "accent1"}, Width: 12700},
+		CategoryMajorGridlines: &ChartGridlines{Line: ChartColor{RGB: "FF0000"}},
+	}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart gridlines: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, "<c:majorGridlines>") != 2 {
+		t.Fatalf("gridlines count = %d: %s", strings.Count(raw, "<c:majorGridlines>"), raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Axes == nil || data.Axes.ValueMajorGridlines == nil || data.Axes.CategoryMajorGridlines == nil {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}

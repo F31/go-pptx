@@ -347,6 +347,15 @@ type ChartTrendline struct {
 	SetIntercept bool           // true 时写 Intercept
 }
 
+// Stable: ChartGridlines 描述主/次网格线（c:majorGridlines/c:minorGridlines）。
+type ChartGridlines struct {
+	// Line 为空且 Width=0 时写空网格线节点，使用客户端默认样式。
+	Line  ChartColor
+	Width int64
+	// NoLine 为 true 时写 a:noFill，隐藏网格线。
+	NoLine bool
+}
+
 // ChartAxisOptions 描述轴扩展（R 档）。零值 = 不写任何扩展（向后兼容
 // CHART-01 默认 catAx+valAx）。
 //
@@ -364,6 +373,13 @@ type ChartAxisOptions struct {
 	ValueLogBase   int
 	Min, Max       Optional[float64]
 	Position       string // b / l / t / r，空保留默认
+	// ValueMajorGridlines / ValueMinorGridlines 作用于值轴；散点/气泡图的
+	// X/Y 值轴都会使用 ValueMajorGridlines。
+	ValueMajorGridlines *ChartGridlines
+	ValueMinorGridlines *ChartGridlines
+	// CategoryMajorGridlines / CategoryMinorGridlines 作用于类别轴。
+	CategoryMajorGridlines *ChartGridlines
+	CategoryMinorGridlines *ChartGridlines
 	// CategoryTitle 是类别轴标题；散点/气泡图复用于 X 轴。
 	CategoryTitle string
 	// ValueTitle 是值轴标题；散点/气泡图用于 Y 轴。

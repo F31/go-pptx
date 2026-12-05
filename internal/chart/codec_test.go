@@ -1944,3 +1944,87 @@ func TestCanonicalSeriesMarkerDirect(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildParseGridlines(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Axes = &ChartAxisOptions{
+		ValueMajorGridlines:    &ChartGridlines{Line: ChartColor{RGB: "FF0000"}, Width: 12700},
+		ValueMinorGridlines:    &ChartGridlines{NoLine: true},
+		CategoryMajorGridlines: &ChartGridlines{Line: ChartColor{Scheme: "accent1"}},
+		CategoryMinorGridlines: &ChartGridlines{},
+	}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	for _, want := range []string{"<c:majorGridlines>", "<c:minorGridlines>", `<a:noFill/>`, `<a:schemeClr val="accent1"/>`} {
+		if !strings.Contains(xml, want) {
+			t.Fatalf("gridlines missing %q: %s", want, xml)
+		}
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("gridlines not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.Axes == nil {
+		t.Fatalf("Parse = %+v, %v", got.Axes, err)
+	}
+	if got.Axes.ValueMajorGridlines == nil || got.Axes.ValueMajorGridlines.Line.RGB != "FF0000" || got.Axes.ValueMajorGridlines.Width != 12700 {
+		t.Fatalf("value major = %+v", got.Axes.ValueMajorGridlines)
+	}
+	if got.Axes.ValueMinorGridlines == nil || !got.Axes.ValueMinorGridlines.NoLine {
+		t.Fatalf("value minor = %+v", got.Axes.ValueMinorGridlines)
+	}
+	if got.Axes.CategoryMajorGridlines == nil || got.Axes.CategoryMajorGridlines.Line.Scheme != "accent1" {
+		t.Fatalf("cat major = %+v", got.Axes.CategoryMajorGridlines)
+	}
+	if got.Axes.CategoryMinorGridlines == nil {
+		t.Fatal("cat minor missing")
+	}
+}
+
+func TestValidateGridlines(t *testing.T) {
+	for _, g := range []*ChartGridlines{{Width: -1}, {Line: ChartColor{RGB: "BAD"}}, {Line: ChartColor{RGB: "FF0000", Scheme: "accent1"}}} {
+		cd := baseChartData(ChartBar)
+		cd.Axes = &ChartAxisOptions{ValueMajorGridlines: g}
+		if err := ValidateChartData(cd, "test"); err == nil {
+			t.Fatalf("expected gridlines rejection: %+v", g)
+		}
+	}
+}
+
+func TestGridlinesBranches(t *testing.T) {
+	for _, g := range []*ChartGridlines{nil, {}, {NoLine: true}, {Line: ChartColor{RGB: "FF0000"}, Width: 12700}} {
+		cd := baseChartData(ChartBar)
+		cd.Axes = &ChartAxisOptions{ValueMajorGridlines: g}
+		if err := ValidateChartData(cd, "test"); err != nil {
+			t.Fatalf("valid gridlines %+v: %v", g, err)
+		}
+	}
+	cases := []struct {
+		frag string
+		want bool
+	}{
+		{`<c:majorGridlines/>`, true},
+		{`<c:majorGridlines><c:spPr><a:ln><a:noFill/></a:ln></c:spPr></c:majorGridlines>`, true},
+		{`<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>`, true},
+		{`<c:majorGridlines><c:spPr/></c:majorGridlines>`, false},
+		{`<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="BAD"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>`, false},
+		{`<c:majorGridlines><c:spPr><a:ln/></c:spPr><c:spPr/></c:majorGridlines>`, false},
+		{`<c:majorGridlines><c:nope/></c:majorGridlines>`, false},
+	}
+	for _, tc := range cases {
+		xml := strings.Replace(tc.frag, "<c:majorGridlines>", `<c:majorGridlines xmlns:c="`+nsChartML+`" xmlns:a="`+nsDrawingML+`">`, 1)
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("index: %v", err)
+		}
+		if got := canonicalGridlines(doc, doc.Root()); got != tc.want {
+			t.Errorf("canonicalGridlines(%s) = %v, want %v", tc.frag, got, tc.want)
+		}
+	}
+}
