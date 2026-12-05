@@ -572,3 +572,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartArea` 支持 `LineSeries` 叠加与 `SecondaryAxis`。
 - 决策见 `docs/adr/ADR-089-area-line-combo.md`。
+
+
+## Update 2026-12-05: v2.4.3 Series Data Labels
+
+- `ChartSeries.DataLabel` 写/读 `c:ser/c:dLbls`；仅主系列，位置仅 `ctr`。
+- 决策见 `docs/adr/ADR-090-series-data-labels.md`。

@@ -65,6 +65,13 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 			sb.WriteString(`<c:tx><c:strRef><c:f>` + nameRef + `</c:f>` +
 				`<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>` + name + `</c:v></c:pt></c:strCache>` +
 				`</c:strRef></c:tx>`)
+			if ser.DataLabel != nil && ser.DataLabel.Show {
+				frag, err := BuildChartDataLabelFragment(*ser.DataLabel)
+				if err != nil {
+					return annotateChart(err, "series "+strconv.Itoa(i)+".DataLabel")
+				}
+				sb.WriteString(frag)
+			}
 			// CHART-02 系列级扩展：trendline + errBars，写在 c:tx 与 c:cat 之间。
 			if ser.Trendline != nil {
 				frag, err := BuildTrendlineFragment(*ser.Trendline)

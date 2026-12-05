@@ -154,6 +154,11 @@ type ChartSeries struct {
 	ErrorBars *ChartErrorBars
 	// Trendline：可选系列级趋势线（CHART-02，CHART-01 不暴露）。
 	Trendline *ChartTrendline
+	// DataLabel：可选系列级数据标签（c:dLbls）。
+	// 仅主系列且图表类型为 bar/area/pie/doughnut/radar/bar3D；折线系列
+	// 的系列级标签会被 PowerPoint 拒收，ValidateChartData 显式拒绝。
+	// 位置仅支持空或 "ctr"（PowerPoint 对其它位置会拒收整包）。
+	DataLabel *ChartDataLabel
 }
 
 // ChartData 是图表数据的读写快照：Data() 的返回值与 SetData 的入参。

@@ -1554,3 +1554,72 @@ func TestValidateChartDataAreaLine(t *testing.T) {
 		t.Fatal("expected non-area/bar LineSeries rejection")
 	}
 }
+
+func TestBuildParseSeriesDataLabels(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if strings.Count(xml, "<c:dLbls>") != 1 {
+		t.Fatalf("dLbls count = %d: %s", strings.Count(xml, "<c:dLbls>"), xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if got.Series[0].DataLabel == nil || got.Series[0].DataLabel.Position != "ctr" {
+		t.Fatalf("series label = %+v", got.Series[0].DataLabel)
+	}
+	if len(got.LineSeries) != 1 || got.LineSeries[0].DataLabel != nil {
+		t.Fatalf("line label = %+v", got.LineSeries)
+	}
+}
+
+func TestValidateSeriesDataLabelPosition(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "middle"}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected invalid series data label position")
+	}
+	cd = baseChartData(ChartLine)
+	cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected line series data label rejection")
+	}
+	cd = baseChartData(ChartBar)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected overlay series data label rejection")
+	}
+}
+
+func TestSeriesDataLabelAllowedTypes(t *testing.T) {
+	for _, typ := range []ChartType{ChartBar, ChartArea, ChartPie, ChartDoughnut, ChartRadar, ChartBar3D} {
+		cd := baseChartData(typ)
+		cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
+		if err := ValidateChartData(cd, "test"); err != nil {
+			t.Errorf("%v series label: %v", typ, err)
+			continue
+		}
+		xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+		if err != nil {
+			t.Errorf("%v build: %v", typ, err)
+			continue
+		}
+		if !strings.Contains(xml, "<c:dLbls>") {
+			t.Errorf("%v label missing", typ)
+		}
+	}
+	cd := baseChartData(ChartBar)
+	cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "t"}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected non-ctr series label rejection")
+	}
+}

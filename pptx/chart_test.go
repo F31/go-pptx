@@ -1336,3 +1336,35 @@ func TestChartAddChart_AreaLineSecondary(t *testing.T) {
 		t.Fatalf("Data = %+v, %v", data, err)
 	}
 }
+
+func TestChartAddChart_SeriesDataLabel(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
+	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}}}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart series labels: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, "<c:dLbls>") != 1 {
+		t.Fatalf("dLbls count = %d: %s", strings.Count(raw, "<c:dLbls>"), raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Series[0].DataLabel == nil || data.Series[0].DataLabel.Position != "ctr" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+	lineLabel := chartSpecFixture()
+	lineLabel.Series[0].DataLabel = nil
+	lineLabel.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}, DataLabel: &ChartDataLabel{Show: true}}}
+	if _, err := s.AddChart(context.Background(), lineLabel); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("line series label err = %v", err)
+	}
+	bad := chartSpecFixture()
+	bad.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "middle"}
+	if _, err := s.AddChart(context.Background(), bad); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("bad series label err = %v", err)
+	}
+}

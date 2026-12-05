@@ -229,6 +229,31 @@ func ValidateChartData(cd ChartData, op string) error {
 			return annotateChart(err, "ChartDataLabel")
 		}
 	}
+	if cd.Type == ChartBar || cd.Type == ChartArea || cd.Type == ChartPie || cd.Type == ChartDoughnut || cd.Type == ChartRadar || cd.Type == ChartBar3D {
+		for i, ser := range cd.Series {
+			if ser.DataLabel != nil {
+				if err := ValidateDataLabel(*ser.DataLabel, op); err != nil {
+					return annotateChart(err, fmt.Sprintf("series %d DataLabel", i))
+				}
+				if ser.DataLabel.Position != "" && ser.DataLabel.Position != "ctr" {
+					return &ValidationError{Op: op, Message: fmt.Sprintf("series %d DataLabel only supports ctr position", i), Sentinel: ErrInvalidArgument}
+				}
+			}
+		}
+	} else {
+		for i := range cd.Series {
+			if cd.Series[i].DataLabel != nil {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("series %d DataLabel is not supported for %s", i, cd.Type), Sentinel: ErrInvalidArgument}
+			}
+		}
+	}
+	for _, group := range [][]ChartSeries{cd.LineSeries, cd.AreaSeries, cd.SecondaryLineSeries, cd.SecondaryBarSeries} {
+		for i := range group {
+			if group[i].DataLabel != nil {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("overlay series %d DataLabel is not supported by PowerPoint", i), Sentinel: ErrInvalidArgument}
+			}
+		}
+	}
 	if cd.Axes != nil {
 		if err := ValidateAxisOptions(*cd.Axes, op); err != nil {
 			return annotateChart(err, "ChartAxisOptions")

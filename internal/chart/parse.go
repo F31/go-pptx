@@ -154,6 +154,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		if eb := childOfKind(doc, cn, nsChartML, "errBars", 0); eb != nil {
 			cs.ErrorBars = ParseChartErrBars(doc, eb)
 		}
+		if dl := childOfKind(doc, cn, nsChartML, "dLbls", 0); dl != nil {
+			cs.DataLabel = ParseChartDLbls(doc, dl)
+		}
 		cd.Series = append(cd.Series, cs)
 	}
 	if cd.Type == ChartLine {
@@ -174,6 +177,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
 					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
+					cs.DataLabel = ParseChartDLbls(doc, dl)
 				}
 				cd.SecondaryLineSeries = append(cd.SecondaryLineSeries, cs)
 			}
@@ -197,6 +203,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
 					cs.ErrorBars = ParseChartErrBars(doc, eb)
 				}
+				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
+					cs.DataLabel = ParseChartDLbls(doc, dl)
+				}
 				cd.SecondaryBarSeries = append(cd.SecondaryBarSeries, cs)
 			}
 		}
@@ -218,6 +227,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
 					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
+					cs.DataLabel = ParseChartDLbls(doc, dl)
 				}
 				cd.LineSeries = append(cd.LineSeries, cs)
 			}
@@ -245,6 +257,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
 					cs.ErrorBars = ParseChartErrBars(doc, eb)
 				}
+				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
+					cs.DataLabel = ParseChartDLbls(doc, dl)
+				}
 				cd.LineSeries = append(cd.LineSeries, cs)
 			}
 		}
@@ -266,6 +281,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
 					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
+					cs.DataLabel = ParseChartDLbls(doc, dl)
 				}
 				cd.AreaSeries = append(cd.AreaSeries, cs)
 			}
