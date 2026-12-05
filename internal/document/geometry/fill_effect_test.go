@@ -164,7 +164,7 @@ func TestParseShapeEffects(t *testing.T) {
 		`<a:glow rad="60000"><a:srgbClr val="FF00FF"/></a:glow>`+
 		`<a:reflection blurRad="10000" stA="40000" stPos="2000" endA="0" endPos="8000" dir="0" fadeDir="0"/>`+
 		`<a:fillOverlay blend="screen"><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:fillOverlay>`+
-		`<a:blur blurRad="1000"/>`+
+		`<a:blur rad="1000" grow="1"/>`+
 		`<a:innerShdw blurRad="30000"><a:srgbClr val="000000"/></a:innerShdw>`+
 		`</a:effectLst><a:scene3d><a:camera prst="perspectiveContrastingRightFacing" zoom="200000"><a:rot lat="5400000" lng="0" rev="0"/></a:camera>`+
 		`<a:lightRig rig="threePt" dir="t"><a:rot lng="0" rev="0"/></a:lightRig>`+
@@ -200,8 +200,8 @@ func TestParseShapeEffects(t *testing.T) {
 	if out.Effects[4].Kind != EffectFillOverlay || out.Effects[4].BlendMode != "screen" || out.Effects[4].Color.RGB != "00FF00" {
 		t.Fatalf("fillOverlay = %+v", out.Effects[4])
 	}
-	if out.Effects[5].Kind != EffectUnknown {
-		t.Fatalf("blur (unknown) = %+v", out.Effects[5])
+	if out.Effects[5].Kind != EffectBlur || out.Effects[5].BlurRadius != 1000 || !out.Effects[5].Grow {
+		t.Fatalf("blur = %+v", out.Effects[5])
 	}
 	if out.Scene3D == nil || out.Scene3D.Camera.Preset != "perspectiveContrastingRightFacing" || out.Scene3D.Camera.Zoom.Value != 200000 ||
 		len(out.Scene3D.Camera.Rot) != 3 || out.Scene3D.Camera.Rot[0] != 5400000 ||

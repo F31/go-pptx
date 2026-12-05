@@ -38,6 +38,28 @@ func (s *shapeNode) ClearShadow() error {
 	return Annotate(s.clearEffect("outerShdw"), "shape.ClearShadow")
 }
 
+// Stable: BlurSpec 描述 a:blur 写侧参数。
+type BlurSpec struct {
+	// Radius 是模糊半径（EMU，>=0）。
+	Radius EMU
+	// Grow 为 true 时写 grow="1"，允许模糊扩展到形状边界外。
+	Grow bool
+}
+
+// SetBlur 设置模糊；保留 effectLst 内其它效果。
+func (s *shapeNode) SetBlur(spec BlurSpec) error {
+	frag, err := blurXML(spec)
+	if err != nil {
+		return Annotate(err, "shape.SetBlur")
+	}
+	return Annotate(s.setEffect("blur", frag), "shape.SetBlur")
+}
+
+// ClearBlur 删除模糊；保留 effectLst 内其它效果。
+func (s *shapeNode) ClearBlur() error {
+	return Annotate(s.clearEffect("blur"), "shape.ClearBlur")
+}
+
 // Stable: InnerShadowSpec 描述 a:innerShdw 写侧参数。
 type InnerShadowSpec struct {
 	BlurRadius EMU
@@ -284,6 +306,17 @@ func shadowXML(spec ShadowSpec) (string, error) {
 		return "", err
 	}
 	return `<a:outerShdw` + attrs + `>` + inner + `</a:outerShdw>`, nil
+}
+
+func blurXML(spec BlurSpec) (string, error) {
+	if spec.Radius < 0 {
+		return "", &OperationError{Op: "BlurSpec", Message: "radius must be >= 0", Err: ErrInvalidArgument}
+	}
+	attrs := ` rad="` + intString64(int64(spec.Radius)) + `"`
+	if spec.Grow {
+		attrs += ` grow="1"`
+	}
+	return `<a:blur` + attrs + `/>`, nil
 }
 
 func innerShadowXML(spec InnerShadowSpec) (string, error) {

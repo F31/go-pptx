@@ -102,6 +102,8 @@ type Effect struct {
 	BlendMode string
 	// Hidden 是某些效果容器内的 @hideSelf="1"。
 	Hidden bool
+	// Grow 是 a:blur@grow（允许模糊扩展到边界外）。
+	Grow bool
 	// Unknown 是未识别的属性或子元素名。
 	Unknown []string
 }
@@ -204,6 +206,16 @@ func parseEffectList(doc *xmlstore.XMLDocument, cont *xmlstore.NodeRecord,
 			}
 			clr := firstDrawingChild(doc, c)
 			eff.Color = style.ResolveColor(doc, clr, env, docs, part, diags)
+		case "blur":
+			eff.Kind = EffectBlur
+			if v, ok := c.Attr("", "rad"); ok {
+				if n, e := strconv.ParseInt(v, 10, 64); e == nil {
+					eff.BlurRadius = model.EMU(n)
+				}
+			}
+			if v, ok := c.Attr("", "grow"); ok {
+				eff.Grow = v == "1" || v == "true"
+			}
 		case "softEdge":
 			eff.Kind = EffectSoftEdge
 			if v, ok := c.Attr("", "rad"); ok {
@@ -258,7 +270,7 @@ func parseEffectList(doc *xmlstore.XMLDocument, cont *xmlstore.NodeRecord,
 			eff.Color = style.ResolveColor(doc, clr, env, docs, part, diags)
 			parseBlendModeAttrs(c, &eff)
 		default:
-			// a14:blur 等扩展暂归 unknown。
+			// 其它扩展暂归 unknown。
 			eff.Kind = EffectUnknown
 			*diags = append(*diags, diag.Diagnostic{
 				Code: "effects.unknown_kind", Severity: diag.SeverityInfo,

@@ -8,7 +8,7 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 216 |
+| Exported types | 217 |
 | Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
@@ -142,6 +142,12 @@ Kind: struct
 Kind: `type`
 
 > An image (blip) fill with stretch/crop.
+
+### `BlurSpec`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `BodyProps`
 

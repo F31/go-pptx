@@ -280,3 +280,38 @@ func TestSetInnerShadowFillOverlayRejectsInvalid(t *testing.T) {
 		t.Fatal("invalid inner/fill overlay left residue")
 	}
 }
+
+func TestSetBlur(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	sh, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000, Height: 1000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape: %v", err)
+	}
+	if err := sh.SetBlur(BlurSpec{Radius: 15000, Grow: true}); err != nil {
+		t.Fatalf("SetBlur: %v", err)
+	}
+	raw, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	if !strings.Contains(string(raw), `<a:blur rad="15000" grow="1"/>`) {
+		t.Fatalf("blur XML = %s", raw)
+	}
+	e, _, err := sh.Effects()
+	if err != nil || len(e.Effects) != 1 || e.Effects[0].Kind != EffectBlur || e.Effects[0].BlurRadius != 15000 || !e.Effects[0].Grow {
+		t.Fatalf("blur effects = %+v, %v", e.Effects, err)
+	}
+	if err := sh.ClearBlur(); err != nil {
+		t.Fatalf("ClearBlur: %v", err)
+	}
+	e, _, err = sh.Effects()
+	if err != nil || len(e.Effects) != 0 {
+		t.Fatalf("effects after clear = %+v, %v", e.Effects, err)
+	}
+	before, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	if err := sh.SetBlur(BlurSpec{Radius: -1}); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("negative radius err = %v", err)
+	}
+	after, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	if string(before) != string(after) {
+		t.Fatal("invalid blur left residue")
+	}
+}

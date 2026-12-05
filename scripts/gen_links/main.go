@@ -90,6 +90,9 @@ func run(out string) error {
 	if err != nil {
 		return err
 	}
+	if err := g1.SetBlur(pptx.BlurSpec{Radius: 12000, Grow: true}); err != nil {
+		return err
+	}
 	if _, err := s1.AddFreeform(pptx.FreeformSpec{
 		Points: []pptx.Point{{X: 1000000, Y: 5200000}, {X: 1800000, Y: 5200000}, {X: 1400000, Y: 5800000}},
 		Close:  true, Text: "freeform",

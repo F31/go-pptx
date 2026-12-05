@@ -31,7 +31,7 @@ import (
 
 // v1.0 冻结的计数不变量（grep 无法可靠复现，一律以 AST 口径为准）。
 const (
-	wantExportedTypes = 216 // 根包导出 type 总数（含 5 个 type alias）
+	wantExportedTypes = 217 // 根包导出 type 总数（含 5 个 type alias）
 	// ↑ 163 → 166（v2.0.x，2026-09-17）：导出签名此前直接引用 internal/opc 的
 	//   Budget / Durability / PartName，Go 的 internal 规则让外部模块无法引用它们
 	//   ——WithBudget/WithNewBudget/WithSaveDurability/PartBytes 以及
@@ -42,7 +42,7 @@ const (
 	// ↑ 166 → 168（DETER-01a，2026-10-20）：新增 DeterministicSpec（确定性保存配置）。
 	// ↑ 168 → 172（UNIT-01，2026-10-20）：新增 PtRect / TextBoxSpecPt / AutoShapeSpecPt / PictureSpecPt。
 	// ↑ 172 → 179（TABLE-02/02a，2026-10-20）：新增 7 个表格写侧/归属类型。
-	wantStableSections = 68 // 带 "// Stable:" 段的顶层声明数（40 + 别名分组 1 + Durability 1 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
+	wantStableSections = 69 // 带 "// Stable:" 段的顶层声明数（40 + 别名分组 1 + Durability 1 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
 	// ↑ 40 → 41 → 42 → 43：① 三个别名放在同一段 "// Stable:" 分组声明中（pptx/aliases.go）；
 	//   ② DurabilityDefault / DurabilityFull 随之成为对外契约（此前它们在 internal 里，
 	//      调用方拿不到 Durability 的任何取值，别名等于只能写零值）。
@@ -51,7 +51,7 @@ const (
 	//   ⑤ TABLE-02/02a 新增 7 个写侧/归属类型，按 ADR-033 纳入 Stable（+7）。
 	//   注意：本表只统计 GenDecl（type/var/const）——顶层导出**函数**（如 DefaultBudget）
 	//   不在任何维度内，见 loadAPISurface 的注释说明。
-	wantStableSymbols        = 91  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + Durability 2 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
+	wantStableSymbols        = 92  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + Durability 2 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
 	wantExperimentalSections = 0   // 带 "// Experimental:" 段的顶层声明数（D-5 全部升 Stable，ADR-023）
 	wantStableMethods        = 182 // Stable type 上的导出方法数（131 + PartName 3 + Slide.AddTable + DETER/UNIT 4 + GridBorders 2 + v2.2 Batch 5 + Presentation.AddSlideWithPlaceholders/SlideSize 2 + Slide.NewBatch 1）
 	// ↑ 131 → 134：PartName 别名升 Stable 后，其在 internal/opc 上声明的三个导出
@@ -70,7 +70,7 @@ const (
 var goldenExportedTypes = []string{
 	"AnimationTimingPolicy", "AudioProfile", "AudioRole", "AudioShape", "AudioSpec", "AutoShape",
 	"AutoShapeSpec", "AutoShapeSpecPt", "BackgroundImage", "BackgroundInfo", "BackgroundSpec", "Batch",
-	"BatchItemError", "Bevel3D", "BindOption", "BindReport", "BlipFillInfo", "BodyProps",
+	"BatchItemError", "Bevel3D", "BindOption", "BindReport", "BlipFillInfo", "BlurSpec", "BodyProps",
 	"BorderSpec", "Budget", "Bullet", "BulletKind", "Camera3D", "CapabilityDimension",
 	"CapabilityFeature", "CapabilityManifest", "CapabilityManifestSource", "CapabilityStatus", "Cell", "CellBorder",
 	"CellBorders", "CellBordersSpec", "CellFill", "CellFillSpec", "CellMargins", "CellRange",
@@ -107,7 +107,7 @@ var goldenExportedTypes = []string{
 // goldenStableSymbols 是 v1.0 冻结的 Stable 符号集合（排序后）。
 var goldenStableSymbols = []string{
 	"AudioShape", "AutoShape", "AutoShapeSpecPt", "BackgroundInfo", "BackgroundSpec",
-	"Batch", "BorderSpec", "Budget", "CapabilityDimension", "CapabilityFeature",
+	"Batch", "BlurSpec", "BorderSpec", "Budget", "CapabilityDimension", "CapabilityFeature",
 	"CapabilityManifest", "CapabilityManifestSource", "CapabilityStatus", "CellBordersSpec", "CellFillSpec",
 	"CellMargins", "CellSpec", "ChartDataBook", "ChartShape", "ChartWorkbookBuilder",
 	"CustomPropertyKind", "CustomPropertyValue", "DefaultWorkbookBuilder", "DeterministicSpec", "Diagnostic",
