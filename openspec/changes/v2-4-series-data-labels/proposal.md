@@ -6,8 +6,8 @@
 
 - `ChartSeries.DataLabel`。
 - 写/读 `c:ser/c:dLbls`。
-- 仅主系列、部分图表类型；位置仅 `ctr`。
-- overlay/line 系列显式拒绝。
+- 主系列与折线 overlay；位置仅 `ctr`。
+- 面积/次轴柱 overlay 显式拒绝。
 
 不包含：折线系列标签、按点 dLbl、任意 dLblPos。
 

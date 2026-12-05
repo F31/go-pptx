@@ -7,7 +7,7 @@
 1. 复用 `BuildChartDataLabelFragment`。
 2. 写在 `c:tx` 后、`c:trendline` 前。
 3. 读侧复用 `ParseChartDLbls`。
-4. 仅主系列；line/overlay 拒绝。
+4. 主系列与 line overlay 支持；area/次轴柱 overlay 拒绝。
 5. 位置仅空/`ctr`，避免 PowerPoint 整包拒收。
 
 ## Non-goals

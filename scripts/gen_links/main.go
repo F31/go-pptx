@@ -217,7 +217,7 @@ func run(out string) error {
 		Type: pptx.ChartArea, Title: "Area + Line",
 		Categories: []string{"A", "B", "C"},
 		Series:     []pptx.ChartSeries{{Name: "area", Values: []float64{3, 5, 2}}},
-		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}},
+		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}}},
 		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
 		return err
@@ -276,7 +276,7 @@ func run(out string) error {
 		Type: pptx.ChartBar, TitleRuns: []pptx.ChartTitleRun{{Text: "Combo", Bold: true, Color: "C00000"}}, LegendPosition: "b", LegendHiddenSeries: []int{1}, LegendOverlay: true, Axes: &pptx.ChartAxisOptions{CategoryTitleRuns: []pptx.ChartTitleRun{{Text: "Q", Bold: true, Color: "0070C0", Size: 10, FontFamily: "Times New Roman"}, {Text: "uarter", Underline: "sng", SchemeColor: "accent1"}}, ValueTitle: "Revenue", TitleFontSize: 11, TitleFontFamily: "Arial", CategoryTitleFontSize: 10, CategoryTitleFontFamily: "Times New Roman", ValueTitleFontSize: 12, ValueTitleFontFamily: "Courier New", ValueTitleRotation: -90}, LegendLayout: &pptx.ChartLegendLayout{X: 0.65, Y: 0.05, Width: 0.3, Height: 0.2},
 		Categories: []string{"A", "B", "C"},
 		Series:     []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}}},
-		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}},
+		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}}},
 		AreaSeries: []pptx.ChartSeries{{Name: "area", Values: []float64{2, 3, 1}}},
 		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {

@@ -36,7 +36,7 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - note: PowerPoint may drop glow when combined with outerShdw in one effectLst
 - blur on grouped child shape
 - area+line combo chart on slide 3
-- bar series-level data label (ctr) on combo slide
+- bar + line series-level data labels (ctr) on combo slide
 - note: fillOverlay color must be wrapped in solidFill or PowerPoint rejects the file
 - note: PowerPoint/WPS keep a:blur@rad but drop grow="1" on resave
 - guide formula eval (unit/golden check)

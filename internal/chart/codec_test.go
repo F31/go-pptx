@@ -1493,7 +1493,7 @@ func TestValidateChartTitleDocRunsInvalid(t *testing.T) {
 
 func TestBuildParseAreaLineCombo(t *testing.T) {
 	cd := baseChartData(ChartArea)
-	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}}
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &ChartDataLabel{Show: true, Position: "ctr"}}}
 	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
 	if err != nil {
 		t.Fatalf("BuildChartSpaceXML: %v", err)
@@ -1558,12 +1558,12 @@ func TestValidateChartDataAreaLine(t *testing.T) {
 func TestBuildParseSeriesDataLabels(t *testing.T) {
 	cd := baseChartData(ChartBar)
 	cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
-	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}}
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &ChartDataLabel{Show: true, Position: "ctr"}}}
 	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
 	if err != nil {
 		t.Fatalf("BuildChartSpaceXML: %v", err)
 	}
-	if strings.Count(xml, "<c:dLbls>") != 1 {
+	if strings.Count(xml, "<c:dLbls>") != 2 {
 		t.Fatalf("dLbls count = %d: %s", strings.Count(xml, "<c:dLbls>"), xml)
 	}
 	doc, err := xmlstore.Index([]byte(xml))
@@ -1577,7 +1577,7 @@ func TestBuildParseSeriesDataLabels(t *testing.T) {
 	if got.Series[0].DataLabel == nil || got.Series[0].DataLabel.Position != "ctr" {
 		t.Fatalf("series label = %+v", got.Series[0].DataLabel)
 	}
-	if len(got.LineSeries) != 1 || got.LineSeries[0].DataLabel != nil {
+	if len(got.LineSeries) != 1 || got.LineSeries[0].DataLabel == nil || got.LineSeries[0].DataLabel.Position != "ctr" {
 		t.Fatalf("line label = %+v", got.LineSeries)
 	}
 }
@@ -1590,18 +1590,23 @@ func TestValidateSeriesDataLabelPosition(t *testing.T) {
 	}
 	cd = baseChartData(ChartLine)
 	cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
-	if err := ValidateChartData(cd, "test"); err == nil {
-		t.Fatal("expected line series data label rejection")
+	if err := ValidateChartData(cd, "test"); err != nil {
+		t.Fatalf("line series label: %v", err)
 	}
 	cd = baseChartData(ChartBar)
-	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true}}}
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true, Position: "ctr"}}}
+	if err := ValidateChartData(cd, "test"); err != nil {
+		t.Fatalf("line overlay label: %v", err)
+	}
+	cd = baseChartData(ChartBar)
+	cd.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true}}}
 	if err := ValidateChartData(cd, "test"); err == nil {
-		t.Fatal("expected overlay series data label rejection")
+		t.Fatal("expected area overlay series data label rejection")
 	}
 }
 
 func TestSeriesDataLabelAllowedTypes(t *testing.T) {
-	for _, typ := range []ChartType{ChartBar, ChartArea, ChartPie, ChartDoughnut, ChartRadar, ChartBar3D} {
+	for _, typ := range []ChartType{ChartBar, ChartArea, ChartPie, ChartDoughnut, ChartRadar, ChartBar3D, ChartLine} {
 		cd := baseChartData(typ)
 		cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
 		if err := ValidateChartData(cd, "test"); err != nil {
@@ -1621,5 +1626,23 @@ func TestSeriesDataLabelAllowedTypes(t *testing.T) {
 	cd.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "t"}
 	if err := ValidateChartData(cd, "test"); err == nil {
 		t.Fatal("expected non-ctr series label rejection")
+	}
+}
+
+func TestSeriesDataLabelSecondaryBranches(t *testing.T) {
+	cd := baseChartData(ChartLine)
+	cd.SecondaryLineSeries = []ChartSeries{{Name: "right", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true, Position: "ctr"}}}
+	if err := ValidateChartData(cd, "test"); err != nil {
+		t.Fatalf("secondary line label: %v", err)
+	}
+	cd = baseChartData(ChartBar)
+	cd.SecondaryBarSeries = []ChartSeries{{Name: "right", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected secondary bar label rejection")
+	}
+	cd = baseChartData(ChartScatter)
+	cd.Series[0].DataLabel = &ChartDataLabel{Show: true}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected scatter label rejection")
 	}
 }

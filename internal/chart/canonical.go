@@ -442,7 +442,7 @@ func CanonicalSer(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, typ Chart
 		if cn.Namespace != nsChartML {
 			return false
 		}
-		ok := strIn(cn.Local(), "idx", "order", "tx", "cat", "val", "trendline", "errBars")
+		ok := strIn(cn.Local(), "idx", "order", "tx", "cat", "val", "dLbls", "trendline", "errBars")
 		if typ == ChartLine && cn.Local() == "smooth" {
 			ok = true
 		}

@@ -436,10 +436,10 @@ func TestChartSetData_RejectsForeignLayout(t *testing.T) {
 		t.Fatalf("AddChart: %v", err)
 	}
 	cs := chartShapesOf(t, s)[0]
-	// 模拟外部/客户端改写：在系列内附加 c:dLbls（白名单之外）。
+	// 模拟外部/客户端改写：在系列内附加 c:dPt（白名单之外）。
 	before := mustPartBytes(t, p, "/ppt/charts/chart1.xml")
 	tampered := bytes.Replace(before, []byte(`<c:idx val="0"/><c:order val="0"/>`),
-		[]byte(`<c:idx val="0"/><c:order val="0"/><c:dLbls><c:showLegendKey val="0"/></c:dLbls>`), 1)
+		[]byte(`<c:idx val="0"/><c:order val="0"/><c:dPt><c:idx val="0"/></c:dPt>`), 1)
 	if bytes.Equal(tampered, before) {
 		t.Fatal("fixture injection failed (anchor not found)")
 	}
@@ -897,7 +897,7 @@ func TestChartAddChart_ComboArea(t *testing.T) {
 	defer p.Close()
 	s := SlidesOf(t, p)[0]
 	spec := chartSpecFixture()
-	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}}}
+	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}, DataLabel: &ChartDataLabel{Show: true, Position: "ctr"}}}
 	spec.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{9, 18, 12}}}
 	cs, err := s.AddChart(context.Background(), spec)
 	if err != nil {
@@ -1343,24 +1343,24 @@ func TestChartAddChart_SeriesDataLabel(t *testing.T) {
 	s := SlidesOf(t, p)[0]
 	spec := chartSpecFixture()
 	spec.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "ctr"}
-	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}}}
+	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}, DataLabel: &ChartDataLabel{Show: true, Position: "ctr"}}}
 	cs, err := s.AddChart(context.Background(), spec)
 	if err != nil {
 		t.Fatalf("AddChart series labels: %v", err)
 	}
 	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
-	if strings.Count(raw, "<c:dLbls>") != 1 {
+	if strings.Count(raw, "<c:dLbls>") != 2 {
 		t.Fatalf("dLbls count = %d: %s", strings.Count(raw, "<c:dLbls>"), raw)
 	}
 	data, err := cs.Data()
-	if err != nil || data.Series[0].DataLabel == nil || data.Series[0].DataLabel.Position != "ctr" {
+	if err != nil || data.Series[0].DataLabel == nil || data.Series[0].DataLabel.Position != "ctr" ||
+		data.LineSeries[0].DataLabel == nil || data.LineSeries[0].DataLabel.Position != "ctr" {
 		t.Fatalf("Data = %+v, %v", data, err)
 	}
-	lineLabel := chartSpecFixture()
-	lineLabel.Series[0].DataLabel = nil
-	lineLabel.LineSeries = []ChartSeries{{Name: "line", Values: []float64{11, 22, 16}, DataLabel: &ChartDataLabel{Show: true}}}
-	if _, err := s.AddChart(context.Background(), lineLabel); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("line series label err = %v", err)
+	areaLabel := chartSpecFixture()
+	areaLabel.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true}}}
+	if _, err := s.AddChart(context.Background(), areaLabel); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("area overlay label err = %v", err)
 	}
 	bad := chartSpecFixture()
 	bad.Series[0].DataLabel = &ChartDataLabel{Show: true, Position: "middle"}
