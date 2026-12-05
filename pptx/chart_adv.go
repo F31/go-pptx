@@ -26,6 +26,12 @@ import (
 // ChartDataLabel 描述图表级数据标签 c:dLbls（R 档）。
 type ChartDataLabel = chartinternal.ChartDataLabel
 
+// Stable: ChartColor 是图表内纯色（RGB 或主题色二选一）。
+type ChartColor = chartinternal.ChartColor
+
+// Stable: ChartSeriesStyle 描述系列级纯色填充/线条。
+type ChartSeriesStyle = chartinternal.ChartSeriesStyle
+
 // ChartErrorType 枚举 c:errBars 合法 errBarType 值。
 type ChartErrorType = chartinternal.ChartErrorType
 

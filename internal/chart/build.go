@@ -65,6 +65,13 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 			sb.WriteString(`<c:tx><c:strRef><c:f>` + nameRef + `</c:f>` +
 				`<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>` + name + `</c:v></c:pt></c:strCache>` +
 				`</c:strRef></c:tx>`)
+			if ser.Style != nil {
+				frag, err := chartSeriesStyleXML(*ser.Style)
+				if err != nil {
+					return annotateChart(err, "series "+strconv.Itoa(i)+".Style")
+				}
+				sb.WriteString(frag)
+			}
 			if ser.DataLabel != nil && ser.DataLabel.Show {
 				frag, err := BuildChartDataLabelFragment(*ser.DataLabel)
 				if err != nil {

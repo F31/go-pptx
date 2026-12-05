@@ -617,7 +617,7 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Key: "chart.labels_trendline_error_axis", Name: "图表标签 / 趋势线 / 误差线 / 轴扩展",
 			Stage: "M6", TargetTier: "R", WorkPackage: "CHART-02",
 			Status: StatusSupported,
-			Notes:  "图表级与主系列/常见 overlay 级 c:dLbls；位置按类型白名单（bar/line 可为 ctr，其它默认位置）。",
+			Notes:  "图表级与主系列/常见 overlay 级 c:dLbls；位置按类型白名单；系列 spPr 支持纯色填充/线条。",
 		},
 		{
 			Key: "chart.combo", Name: "图表组合与双轴",

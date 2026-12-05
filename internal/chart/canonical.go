@@ -442,7 +442,7 @@ func CanonicalSer(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, typ Chart
 		if cn.Namespace != nsChartML {
 			return false
 		}
-		ok := strIn(cn.Local(), "idx", "order", "tx", "cat", "val", "dLbls", "trendline", "errBars")
+		ok := strIn(cn.Local(), "idx", "order", "tx", "spPr", "cat", "val", "dLbls", "trendline", "errBars")
 		if typ == ChartLine && cn.Local() == "smooth" {
 			ok = true
 		}
@@ -461,8 +461,66 @@ func CanonicalSer(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, typ Chart
 		if cn.Local() == "errBars" && !CanonicalErrBars(doc, cn) {
 			return false
 		}
+		if cn.Local() == "spPr" && !canonicalSeriesSpPr(doc, cn) {
+			return false
+		}
 	}
 	return true
+}
+
+func canonicalSeriesSpPr(doc *xmlstore.XMLDocument, sp *xmlstore.NodeRecord) bool {
+	seenFill, seenLn := false, false
+	for _, cid := range sp.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsDrawingML {
+			return false
+		}
+		switch cn.Local() {
+		case "solidFill":
+			if seenFill || !canonicalChartSolidFill(doc, cn) {
+				return false
+			}
+			seenFill = true
+		case "ln":
+			if seenLn || !canonicalChartLn(doc, cn) {
+				return false
+			}
+			seenLn = true
+		default:
+			return false
+		}
+	}
+	return seenFill || seenLn
+}
+
+func canonicalChartSolidFill(doc *xmlstore.XMLDocument, solid *xmlstore.NodeRecord) bool {
+	if len(solid.Children) != 1 {
+		return false
+	}
+	c := doc.Node(solid.Children[0])
+	if c.Namespace != nsDrawingML || len(c.Children) != 0 {
+		return false
+	}
+	switch c.Local() {
+	case "srgbClr":
+		v, _ := c.Attr("", "val")
+		return validHexColor(v)
+	case "schemeClr":
+		v, _ := c.Attr("", "val")
+		return strIn(v, "bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "phClr")
+	}
+	return false
+}
+
+func canonicalChartLn(doc *xmlstore.XMLDocument, ln *xmlstore.NodeRecord) bool {
+	if len(ln.Children) == 0 {
+		return true
+	}
+	solid := childOfKind(doc, ln, nsDrawingML, "solidFill", 0)
+	if solid == nil || len(ln.Children) != 1 {
+		return false
+	}
+	return canonicalChartSolidFill(doc, solid)
 }
 
 // CanonicalTrendline 校验 trendline 子元素白名单。

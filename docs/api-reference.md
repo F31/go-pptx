@@ -8,7 +8,7 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 217 |
+| Exported types | 219 |
 | Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
@@ -287,6 +287,12 @@ Kind: `type`
 
 Kind: `type`
 
+### `ChartColor`
+
+Kind: `type`
+
+**Stability:** Stable
+
 ### `ChartData`
 
 Kind: `type`
@@ -326,6 +332,12 @@ Kind: `type`
 Kind: `type`
 
 > A chart data series (name + numeric values).
+
+### `ChartSeriesStyle`
+
+Kind: `type`
+
+**Stability:** Stable
 
 ### `ChartShape`
 

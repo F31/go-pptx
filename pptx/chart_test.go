@@ -1368,3 +1368,29 @@ func TestChartAddChart_SeriesDataLabel(t *testing.T) {
 		t.Fatalf("bad series label err = %v", err)
 	}
 }
+
+func TestChartAddChart_SeriesStyle(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Series[0].Style = &ChartSeriesStyle{Fill: ChartColor{RGB: "FF0000"}, Line: ChartColor{Scheme: "accent1"}, LineWidth: 12700}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart style: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="12700"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:ln></c:spPr>`) {
+		t.Fatalf("style missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Series[0].Style == nil || data.Series[0].Style.Fill.RGB != "FF0000" ||
+		data.Series[0].Style.Line.Scheme != "accent1" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+	bad := chartSpecFixture()
+	bad.Series[0].Style = &ChartSeriesStyle{LineWidth: -1}
+	if _, err := s.AddChart(context.Background(), bad); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("bad style err = %v", err)
+	}
+}

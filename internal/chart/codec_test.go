@@ -1660,3 +1660,198 @@ func TestSeriesDataLabelSecondaryBranches(t *testing.T) {
 		t.Fatal("expected scatter label rejection")
 	}
 }
+
+func TestBuildParseSeriesStyle(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Series[0].Style = &ChartSeriesStyle{
+		Fill: ChartColor{RGB: "FF0000"}, Line: ChartColor{Scheme: "accent1"}, LineWidth: 12700,
+	}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	for _, want := range []string{`<c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="12700"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:ln></c:spPr>`} {
+		if !strings.Contains(xml, want) {
+			t.Fatalf("style XML missing %q: %s", want, xml)
+		}
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("series style is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if got.Series[0].Style == nil || got.Series[0].Style.Fill.RGB != "FF0000" ||
+		got.Series[0].Style.Line.Scheme != "accent1" || got.Series[0].Style.LineWidth != 12700 {
+		t.Fatalf("style = %+v", got.Series[0].Style)
+	}
+}
+
+func TestValidateSeriesStyle(t *testing.T) {
+	base := baseChartData(ChartBar)
+	cases := []ChartSeriesStyle{
+		{LineWidth: -1},
+		{Fill: ChartColor{RGB: "FF0000", Scheme: "accent1"}},
+		{Fill: ChartColor{RGB: "BAD"}},
+		{Fill: ChartColor{Scheme: "nope"}},
+	}
+	for _, st := range cases {
+		cd := base
+		cd.Series[0].Style = &st
+		if err := ValidateChartData(cd, "test"); err == nil {
+			t.Fatalf("expected style rejection: %+v", st)
+		}
+	}
+}
+
+func TestSeriesStyleBranches(t *testing.T) {
+	base := baseChartData(ChartBar)
+	for _, st := range []ChartSeriesStyle{
+		{},
+		{Fill: ChartColor{RGB: "00FF00"}},
+		{Line: ChartColor{Scheme: "accent2"}},
+		{LineWidth: 12700},
+	} {
+		cd := base
+		cd.Series[0].Style = &st
+		if err := ValidateChartData(cd, "test"); err != nil {
+			t.Fatalf("valid style %+v: %v", st, err)
+		}
+		xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+		if err != nil {
+			t.Fatalf("build style %+v: %v", st, err)
+		}
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("index style %+v: %v", st, err)
+		}
+		if !IsCanonical(doc, doc.Root()) {
+			t.Fatalf("style %+v not canonical: %s", st, xml)
+		}
+		got, err := ParseChartSpace(doc, doc.Root())
+		if err != nil {
+			t.Fatalf("parse style %+v: %v", st, err)
+		}
+		if st == (ChartSeriesStyle{}) {
+			if got.Series[0].Style != nil {
+				t.Fatalf("empty style parsed as %+v", got.Series[0].Style)
+			}
+		} else if got.Series[0].Style == nil {
+			t.Fatalf("style %+v not parsed", st)
+		}
+	}
+	if _, err := chartColorXML(ChartColor{}); err == nil {
+		t.Fatal("expected empty chart color error")
+	}
+	if _, err := chartSeriesStyleXML(ChartSeriesStyle{}); err != nil {
+		t.Fatalf("empty style build: %v", err)
+	}
+}
+
+func TestCanonicalSeriesSpPrRejects(t *testing.T) {
+	cases := []string{
+		`<c:spPr/>`,
+		`<c:spPr><a:noFill/></c:spPr>`,
+		`<c:spPr><a:solidFill/></c:spPr>`,
+		`<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>`,
+		`<c:spPr><a:ln><a:solidFill><a:srgbClr val="XYZ"/></a:solidFill></a:ln></c:spPr>`,
+	}
+	for _, frag := range cases {
+		cd := baseChartData(ChartBar)
+		xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+		if err != nil {
+			t.Fatalf("base build: %v", err)
+		}
+		xml = strings.Replace(xml, `<c:tx><c:strRef><c:f>Sheet1!$B$1</c:f>`, `<c:tx><c:strRef><c:f>Sheet1!$B$1</c:f>`, 1)
+		xml = strings.Replace(xml, `</c:tx>`, `</c:tx>`+frag, 1)
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("index: %v", err)
+		}
+		if IsCanonical(doc, doc.Root()) {
+			t.Fatalf("fragment should be non-canonical: %s", frag)
+		}
+	}
+}
+
+func TestSeriesStyleOverlays(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}, Style: &ChartSeriesStyle{Line: ChartColor{Scheme: "accent2"}, LineWidth: 25400}}}
+	cd.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{3, 2, 1}, Style: &ChartSeriesStyle{Fill: ChartColor{RGB: "00FF00"}}}}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("overlay styles not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if got.LineSeries[0].Style == nil || got.LineSeries[0].Style.Line.Scheme != "accent2" {
+		t.Fatalf("line style = %+v", got.LineSeries[0].Style)
+	}
+	if got.AreaSeries[0].Style == nil || got.AreaSeries[0].Style.Fill.RGB != "00FF00" {
+		t.Fatalf("area style = %+v", got.AreaSeries[0].Style)
+	}
+	cd = baseChartData(ChartBar)
+	cd.SecondaryBarSeries = []ChartSeries{{Name: "bar2", Values: []float64{4, 5, 6}, Style: &ChartSeriesStyle{Fill: ChartColor{Scheme: "accent1"}}}}
+	xml, err = BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build bar2: %v", err)
+	}
+	doc, _ = xmlstore.Index([]byte(xml))
+	got, err = ParseChartSpace(doc, doc.Root())
+	if err != nil || got.SecondaryBarSeries[0].Style == nil || got.SecondaryBarSeries[0].Style.Fill.Scheme != "accent1" {
+		t.Fatalf("bar2 style = %+v, %v", got.SecondaryBarSeries, err)
+	}
+
+	cd = baseChartData(ChartLine)
+	cd.SecondaryLineSeries = []ChartSeries{{Name: "right", Values: []float64{1, 2, 3}, Style: &ChartSeriesStyle{Line: ChartColor{RGB: "FF0000"}}}}
+	xml, err = BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build line: %v", err)
+	}
+	doc, _ = xmlstore.Index([]byte(xml))
+	got, err = ParseChartSpace(doc, doc.Root())
+	if err != nil || got.SecondaryLineSeries[0].Style == nil || got.SecondaryLineSeries[0].Style.Line.RGB != "FF0000" {
+		t.Fatalf("secondary line style = %+v, %v", got.SecondaryLineSeries, err)
+	}
+}
+
+func TestCanonicalSeriesSpPrDirect(t *testing.T) {
+	cases := []struct {
+		frag string
+		want bool
+	}{
+		{`<c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></c:spPr>`, true},
+		{`<c:spPr><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></c:spPr>`, true},
+		{`<c:spPr><a:ln><a:solidFill><a:schemeClr val="accent2"/></a:solidFill></a:ln></c:spPr>`, true},
+		{`<c:spPr><a:ln w="12700"/></c:spPr>`, true},
+		{`<c:spPr/>`, false},
+		{`<c:spPr><a:noFill/></c:spPr>`, false},
+		{`<c:spPr><a:solidFill/></c:spPr>`, false},
+		{`<c:spPr><a:solidFill><a:schemeClr val="nope"/></a:solidFill></c:spPr>`, false},
+		{`<c:spPr><a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:noFill/></a:ln></c:spPr>`, false},
+	}
+	for _, tc := range cases {
+		xml := strings.Replace(tc.frag, "<c:spPr>", `<c:spPr xmlns:c="`+nsChartML+`" xmlns:a="`+nsDrawingML+`">`, 1)
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("index: %v", err)
+		}
+		if got := canonicalSeriesSpPr(doc, doc.Root()); got != tc.want {
+			t.Errorf("canonicalSeriesSpPr(%s) = %v, want %v", tc.frag, got, tc.want)
+		}
+	}
+}

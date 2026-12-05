@@ -578,3 +578,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartSeries.DataLabel` 写/读 `c:ser/c:dLbls`；主系列 + 常见 overlay，位置按图表类型限制。
 - 决策见 `docs/adr/ADR-090-series-data-labels.md`。
+
+
+## Update 2026-12-05: v2.4.3 Chart Series Style
+
+- `ChartSeries.Style` 写/读 `c:ser/c:spPr` 纯色填充与线条。
+- 决策见 `docs/adr/ADR-091-chart-series-style.md`。

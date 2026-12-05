@@ -157,6 +157,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		if dl := childOfKind(doc, cn, nsChartML, "dLbls", 0); dl != nil {
 			cs.DataLabel = ParseChartDLbls(doc, dl)
 		}
+		if st := parseSeriesStyle(doc, cn); st != nil {
+			cs.Style = st
+		}
 		cd.Series = append(cd.Series, cs)
 	}
 	if cd.Type == ChartLine {
@@ -180,6 +183,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
 					cs.DataLabel = ParseChartDLbls(doc, dl)
+				}
+				if st := parseSeriesStyle(doc, sn); st != nil {
+					cs.Style = st
 				}
 				cd.SecondaryLineSeries = append(cd.SecondaryLineSeries, cs)
 			}
@@ -206,6 +212,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
 					cs.DataLabel = ParseChartDLbls(doc, dl)
 				}
+				if st := parseSeriesStyle(doc, sn); st != nil {
+					cs.Style = st
+				}
 				cd.SecondaryBarSeries = append(cd.SecondaryBarSeries, cs)
 			}
 		}
@@ -230,6 +239,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
 					cs.DataLabel = ParseChartDLbls(doc, dl)
+				}
+				if st := parseSeriesStyle(doc, sn); st != nil {
+					cs.Style = st
 				}
 				cd.LineSeries = append(cd.LineSeries, cs)
 			}
@@ -260,6 +272,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
 					cs.DataLabel = ParseChartDLbls(doc, dl)
 				}
+				if st := parseSeriesStyle(doc, sn); st != nil {
+					cs.Style = st
+				}
 				cd.LineSeries = append(cd.LineSeries, cs)
 			}
 		}
@@ -284,6 +299,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if dl := childOfKind(doc, sn, nsChartML, "dLbls", 0); dl != nil {
 					cs.DataLabel = ParseChartDLbls(doc, dl)
+				}
+				if st := parseSeriesStyle(doc, sn); st != nil {
+					cs.Style = st
 				}
 				cd.AreaSeries = append(cd.AreaSeries, cs)
 			}
@@ -401,6 +419,41 @@ func firstAxID(doc *xmlstore.XMLDocument, plot *xmlstore.NodeRecord) string {
 		}
 	}
 	return ""
+}
+
+func parseSeriesStyle(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord) *ChartSeriesStyle {
+	sp := childOfKind(doc, ser, nsChartML, "spPr", 0)
+	if sp == nil {
+		return nil
+	}
+	st := &ChartSeriesStyle{}
+	if sf := childOfKind(doc, sp, nsDrawingML, "solidFill", 0); sf != nil {
+		st.Fill = parseChartColor(doc, sf)
+	}
+	if ln := childOfKind(doc, sp, nsDrawingML, "ln", 0); ln != nil {
+		if v, ok := ln.Attr("", "w"); ok {
+			st.LineWidth, _ = strconv.ParseInt(v, 10, 64)
+		}
+		if sf := childOfKind(doc, ln, nsDrawingML, "solidFill", 0); sf != nil {
+			st.Line = parseChartColor(doc, sf)
+		}
+	}
+	if st.Fill.RGB == "" && st.Fill.Scheme == "" && st.Line.RGB == "" && st.Line.Scheme == "" && st.LineWidth == 0 {
+		return nil
+	}
+	return st
+}
+
+func parseChartColor(doc *xmlstore.XMLDocument, fill *xmlstore.NodeRecord) ChartColor {
+	if srgb := childOfKind(doc, fill, nsDrawingML, "srgbClr", 0); srgb != nil {
+		v, _ := srgb.Attr("", "val")
+		return ChartColor{RGB: v}
+	}
+	if scheme := childOfKind(doc, fill, nsDrawingML, "schemeClr", 0); scheme != nil {
+		v, _ := scheme.Attr("", "val")
+		return ChartColor{Scheme: v}
+	}
+	return ChartColor{}
 }
 
 // ParseChartDLbls 读回图表级 c:dLbls。

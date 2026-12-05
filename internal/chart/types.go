@@ -155,10 +155,26 @@ type ChartSeries struct {
 	// Trendline：可选系列级趋势线（CHART-02，CHART-01 不暴露）。
 	Trendline *ChartTrendline
 	// DataLabel：可选系列级数据标签（c:dLbls）。
-	// 仅主系列且图表类型为 bar/area/pie/doughnut/radar/bar3D；折线系列
-	// 的系列级标签会被 PowerPoint 拒收，ValidateChartData 显式拒绝。
-	// 位置仅支持空或 "ctr"（PowerPoint 对其它位置会拒收整包）。
+	// 位置按图表类型限制，详见 ValidateChartData。
 	DataLabel *ChartDataLabel
+	// Style：可选系列级纯色填充/线条（c:spPr）。
+	Style *ChartSeriesStyle
+}
+
+// Stable: ChartColor 是图表内纯色（RGB 或主题色二选一）。
+type ChartColor struct {
+	RGB    string
+	Scheme string
+}
+
+// Stable: ChartSeriesStyle 描述系列级 c:spPr 的纯色填充/线条。
+type ChartSeriesStyle struct {
+	// Fill 非空时写 a:solidFill；RGB 与 Scheme 二选一。
+	Fill ChartColor
+	// Line 非空时在 a:ln 内写 a:solidFill。
+	Line ChartColor
+	// LineWidth >0 时写 a:ln@w（EMU）。
+	LineWidth int64
 }
 
 // ChartData 是图表数据的读写快照：Data() 的返回值与 SetData 的入参。

@@ -247,6 +247,18 @@ func ValidateChartData(cd ChartData, op string) error {
 			return annotateChart(err, "ChartDataLabel")
 		}
 	}
+	for i, ser := range cd.Series {
+		if err := validateSeriesStyle(ser.Style, op, i); err != nil {
+			return err
+		}
+	}
+	for _, group := range [][]ChartSeries{cd.LineSeries, cd.AreaSeries, cd.SecondaryLineSeries, cd.SecondaryBarSeries} {
+		for i, ser := range group {
+			if err := validateSeriesStyle(ser.Style, op, i); err != nil {
+				return err
+			}
+		}
+	}
 	checkLabel := func(ser ChartSeries, i int, kind string, allowed map[string]bool) error {
 		if ser.DataLabel == nil {
 			return nil
@@ -309,6 +321,35 @@ func annotateChart(inner error, ctx string) error {
 		}
 	}
 	return fmt.Errorf("%s: %w", ctx, inner)
+}
+
+func validateSeriesStyle(st *ChartSeriesStyle, op string, i int) error {
+	if st == nil {
+		return nil
+	}
+	if st.LineWidth < 0 {
+		return &ValidationError{Op: op, Message: fmt.Sprintf("series %d Style.LineWidth must be >= 0", i), Sentinel: ErrInvalidArgument}
+	}
+	if err := validateChartColor(st.Fill, op, i, "Fill"); err != nil {
+		return err
+	}
+	return validateChartColor(st.Line, op, i, "Line")
+}
+
+func validateChartColor(c ChartColor, op string, i int, field string) error {
+	if c.RGB == "" && c.Scheme == "" {
+		return nil
+	}
+	if c.RGB != "" && c.Scheme != "" {
+		return &ValidationError{Op: op, Message: fmt.Sprintf("series %d Style.%s must set either RGB or Scheme", i, field), Sentinel: ErrInvalidArgument}
+	}
+	if c.RGB != "" && !validHexColor(c.RGB) {
+		return &ValidationError{Op: op, Message: fmt.Sprintf("series %d Style.%s RGB must be RRGGBB", i, field), Sentinel: ErrInvalidArgument}
+	}
+	if c.Scheme != "" && !strIn(c.Scheme, "bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "phClr") {
+		return &ValidationError{Op: op, Message: fmt.Sprintf("series %d Style.%s scheme not allowed", i, field), Sentinel: ErrInvalidArgument}
+	}
+	return nil
 }
 
 // ValidateDataLabel 校验图表级数据标签。
@@ -486,6 +527,48 @@ func ValidateAxisOptions(a ChartAxisOptions, op string) error {
 }
 
 // ---------- Fragment builders (CHART-02) ----------
+
+func chartSeriesStyleXML(st ChartSeriesStyle) (string, error) {
+	if st.Fill.RGB == "" && st.Fill.Scheme == "" && st.Line.RGB == "" && st.Line.Scheme == "" && st.LineWidth == 0 {
+		return "", nil
+	}
+	var b strings.Builder
+	b.WriteString(`<c:spPr>`)
+	if st.Fill.RGB != "" || st.Fill.Scheme != "" {
+		color, err := chartColorXML(st.Fill)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(`<a:solidFill>` + color + `</a:solidFill>`)
+	}
+	if st.Line.RGB != "" || st.Line.Scheme != "" || st.LineWidth > 0 {
+		b.WriteString(`<a:ln`)
+		if st.LineWidth > 0 {
+			b.WriteString(` w="` + strconv.FormatInt(st.LineWidth, 10) + `"`)
+		}
+		b.WriteString(`>`)
+		if st.Line.RGB != "" || st.Line.Scheme != "" {
+			color, err := chartColorXML(st.Line)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(`<a:solidFill>` + color + `</a:solidFill>`)
+		}
+		b.WriteString(`</a:ln>`)
+	}
+	b.WriteString(`</c:spPr>`)
+	return b.String(), nil
+}
+
+func chartColorXML(c ChartColor) (string, error) {
+	if c.RGB != "" {
+		return `<a:srgbClr val="` + strings.ToUpper(c.RGB) + `"/>`, nil
+	}
+	if c.Scheme != "" {
+		return `<a:schemeClr val="` + c.Scheme + `"/>`, nil
+	}
+	return "", &ValidationError{Op: "series style", Message: "empty color", Sentinel: ErrInvalidArgument}
+}
 
 // BuildChartDataLabelFragment 构造图表级 c:dLbls。
 // Show=false（外层短路）；Position 留空 = 写 <c:dLbls> 但不带 dLblPos。
