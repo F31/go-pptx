@@ -12,7 +12,7 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 ### Added
 
 - **面积图 + 折线组合**：`ChartArea` 支持 `LineSeries`，`SecondaryAxis` 支持 area+line。
-- **系列级数据标签**：`ChartSeries.DataLabel`（主系列 + line overlay，位置仅 `ctr`）。
+- **系列级数据标签**：`ChartSeries.DataLabel`（主系列 + 常见 overlay，位置按图表类型限制）。
 
 ## [2.4.2] - 2026-12-05
 

@@ -1358,7 +1358,7 @@ func TestChartAddChart_SeriesDataLabel(t *testing.T) {
 		t.Fatalf("Data = %+v, %v", data, err)
 	}
 	areaLabel := chartSpecFixture()
-	areaLabel.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true}}}
+	areaLabel.AreaSeries = []ChartSeries{{Name: "area", Values: []float64{1, 2, 3}, DataLabel: &ChartDataLabel{Show: true, Position: "ctr"}}}
 	if _, err := s.AddChart(context.Background(), areaLabel); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("area overlay label err = %v", err)
 	}

@@ -277,7 +277,7 @@ func run(out string) error {
 		Categories: []string{"A", "B", "C"},
 		Series:     []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}}},
 		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}}},
-		AreaSeries: []pptx.ChartSeries{{Name: "area", Values: []float64{2, 3, 1}}},
+		AreaSeries: []pptx.ChartSeries{{Name: "area", Values: []float64{2, 3, 1}, DataLabel: &pptx.ChartDataLabel{Show: true}}},
 		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
 		return err
@@ -345,7 +345,7 @@ func run(out string) error {
 		Type: pptx.ChartBar, Title: "Bar Secondary",
 		Categories:         []string{"A", "B", "C"},
 		Series:             []pptx.ChartSeries{{Name: "left", Values: []float64{3, 5, 2}}},
-		SecondaryBarSeries: []pptx.ChartSeries{{Name: "right", Values: []float64{40, 44, 41}}},
+		SecondaryBarSeries: []pptx.ChartSeries{{Name: "right", Values: []float64{40, 44, 41}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}}},
 		Axes:               &pptx.ChartAxisOptions{ValueTitle: "Left", SecondaryValueTitle: "Right", SecondaryValueTitleRotation: -90},
 		X:                  838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {

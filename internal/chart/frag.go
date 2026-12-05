@@ -22,6 +22,24 @@ var dataLabelPositionAllowed = map[string]bool{
 	"t": true, "b": true, "l": true, "r": true,
 }
 
+var (
+	seriesLabelEmptyOnly = map[string]bool{"": true}
+	seriesLabelBar       = map[string]bool{"": true, "ctr": true}
+	seriesLabelLine      = map[string]bool{"": true, "ctr": true}
+)
+
+func seriesLabelPositions(typ ChartType) map[string]bool {
+	switch typ {
+	case ChartBar:
+		return seriesLabelBar
+	case ChartLine:
+		return seriesLabelLine
+	case ChartArea, ChartPie, ChartDoughnut, ChartRadar, ChartBar3D:
+		return seriesLabelEmptyOnly
+	}
+	return nil
+}
+
 // 误差线方向白名单。
 var errBarDirectionAllowed = map[string]bool{
 	"plus": true, "minus": true, "both": true,
@@ -229,43 +247,45 @@ func ValidateChartData(cd ChartData, op string) error {
 			return annotateChart(err, "ChartDataLabel")
 		}
 	}
-	checkLabel := func(ser ChartSeries, i int, kind string) error {
+	checkLabel := func(ser ChartSeries, i int, kind string, allowed map[string]bool) error {
 		if ser.DataLabel == nil {
 			return nil
+		}
+		if allowed == nil {
+			return &ValidationError{Op: op, Message: fmt.Sprintf("%s %d DataLabel is not supported", kind, i), Sentinel: ErrInvalidArgument}
 		}
 		if err := ValidateDataLabel(*ser.DataLabel, op); err != nil {
 			return annotateChart(err, fmt.Sprintf("%s %d DataLabel", kind, i))
 		}
-		if ser.DataLabel.Position != "" && ser.DataLabel.Position != "ctr" {
-			return &ValidationError{Op: op, Message: fmt.Sprintf("%s %d DataLabel only supports ctr position", kind, i), Sentinel: ErrInvalidArgument}
+		if !allowed[ser.DataLabel.Position] {
+			return &ValidationError{Op: op, Message: fmt.Sprintf("%s %d DataLabel position %q is not supported", kind, i, ser.DataLabel.Position), Sentinel: ErrInvalidArgument}
 		}
 		return nil
 	}
-	if cd.Type == ChartBar || cd.Type == ChartArea || cd.Type == ChartPie || cd.Type == ChartDoughnut || cd.Type == ChartRadar || cd.Type == ChartBar3D || cd.Type == ChartLine {
-		for i, ser := range cd.Series {
-			if err := checkLabel(ser, i, "series"); err != nil {
-				return err
-			}
-		}
-	} else {
-		for i, ser := range cd.Series {
-			if ser.DataLabel != nil {
-				return &ValidationError{Op: op, Message: fmt.Sprintf("series %d DataLabel is not supported for %s", i, cd.Type), Sentinel: ErrInvalidArgument}
-			}
+	primaryPositions := seriesLabelPositions(cd.Type)
+	for i, ser := range cd.Series {
+		if err := checkLabel(ser, i, "series", primaryPositions); err != nil {
+			return err
 		}
 	}
-	for _, group := range [][]ChartSeries{cd.LineSeries, cd.SecondaryLineSeries} {
-		for i, ser := range group {
-			if err := checkLabel(ser, i, "line series"); err != nil {
-				return err
-			}
+	for i, ser := range cd.LineSeries {
+		if err := checkLabel(ser, i, "line series", seriesLabelLine); err != nil {
+			return err
 		}
 	}
-	for _, group := range [][]ChartSeries{cd.AreaSeries, cd.SecondaryBarSeries} {
-		for i := range group {
-			if group[i].DataLabel != nil {
-				return &ValidationError{Op: op, Message: fmt.Sprintf("overlay series %d DataLabel is not supported for %s", i, cd.Type), Sentinel: ErrInvalidArgument}
-			}
+	for i, ser := range cd.SecondaryLineSeries {
+		if err := checkLabel(ser, i, "secondary line series", seriesLabelLine); err != nil {
+			return err
+		}
+	}
+	for i, ser := range cd.AreaSeries {
+		if err := checkLabel(ser, i, "area series", seriesLabelEmptyOnly); err != nil {
+			return err
+		}
+	}
+	for i, ser := range cd.SecondaryBarSeries {
+		if err := checkLabel(ser, i, "secondary bar series", seriesLabelLine); err != nil {
+			return err
 		}
 	}
 	if cd.Axes != nil {
