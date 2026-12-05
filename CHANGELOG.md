@@ -9,6 +9,23 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-06
+
+v2.4.4 后的编辑能力、批量 API、读取缓存与保存可观测性增量；公共 API 纯追加。
+
+### Added
+
+- **保存计划预览**：`Presentation.PreviewSave` 返回 `SavePreview`（Part 动作/新字节数/变更清单/诊断），不写文件、不递增 revision；`AutoModifiedPending` 标记保存前将刷新 core.xml 修改时间。
+- **`TableShape.SetStyleID` / `SetStyleFlags`**：补齐表格样式读写对称；支持已有表格改样式 ID 与六类区域开关，空值/`ToggleDefault` 清除。
+- **`Cell` 显式样式读写**：`Borders` / `SetBorders`、`Fill` / `SetFill`、`Margins` / `SetMargins`、`Anchor` / `SetAnchor`；读取仅返回 `a:tcPr` 显式值，样式库回退仍走 `EffectiveCellStyle`。
+- **`AutoShape.SetGeometry`**：已有自选图形可改为预置几何；保留 `a:avLst`，自定义几何会被显式替换。
+- **批量形状样式**：`Slide.SetShapesFill` / `Slide.SetShapesLine` 在单事务内为多个顶层形状设置同一填充/线条，任一目标失败零写入。
+
+### Changed
+
+- **读取缓存**：新增 revision 级别的 `relsOf` 与 `styleEnv` 缓存；同一 revision 内样式链/关系流只解析一次，提交后统一失效。
+- **`ChartShape.SetData` 非规范图表增量更新**：外部/客户端重写图表只替换数据节点，保留样式、数据标签、趋势线、误差线与未知扩展；系列数/叠加层结构变更仍显式返回 `ErrUnsupportedEdit`。
+
 ## [2.4.4] - 2026-12-05
 
 v2.4.3 后的保存链路、资源安全与易用性硬化；无视觉/文件格式语义变更。
@@ -30,6 +47,7 @@ v2.4.3 后的保存链路、资源安全与易用性硬化；无视觉/文件格
 
 - **OPC 实际累计读取预算**：`Budget.MaxTotalBytes` 同时约束实际解压读取量。
 
+[2.5.0]: docs/RELEASE-NOTES-v2.5.0.md
 [2.4.4]: docs/RELEASE-NOTES-v2.4.4.md
 
 ## [2.4.3] - 2026-12-05
