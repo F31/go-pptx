@@ -164,7 +164,7 @@ Weighted LCS + shape ID set similarity distinguishes "two revisions of the same 
 │                  github.com/F31/go-pptx/v2/pptx            │
 │  Presentation · Slide · Shape · TextFrame · TableShape  │
 │  ChartShape · PictureShape · AudioShape · VideoShape    │
-│  (206 types · 181 Stable methods · 17 sentinels)        │
+│  (210 types · 182 Stable methods · 17 sentinels)        │
 └────────────────────────┬────────────────────────────────┘
                          │
 ┌────────────────────────┴────────────────────────────────┐
@@ -209,7 +209,7 @@ Weighted LCS + shape ID set similarity distinguishes "two revisions of the same 
 ## Package Structure
 
 ```text
-pptx/                   Public SDK facade (206 types, 181 Stable methods)
+pptx/                   Public SDK facade (210 types, 182 Stable methods)
 internal/
   opc/                  OPC package loading, ZIP index, relationships, content types, atomic save
   xmlstore/             XML scanner, indexed tree, namespace scope, SpanPatch engine
@@ -291,12 +291,12 @@ GOOS=js GOARCH=wasm go build -o wasm/site/check.wasm ./cmd/pptx_check
 | Metric | Value |
 |---|---|
 | **Coverage (full repo)** | 84.3% weighted total |
-| **Coverage (pptx facade)** | 82.2% (threshold: 82%) |
+| **Coverage (pptx facade)** | 82.1% (threshold: 82%) |
 | **Coverage (internal packages)** | 15 packages ≥ 85%, 9 packages ≥ 90% |
 | **CI Gate** | `scripts/coverage/gate.sh` enforces per-package thresholds |
 | **Corpus** | 36 real PPTX samples + 3 public LibreOffice gold samples |
 | **L3 Compatibility** | PowerPoint 16.0 + WPS 12.1: 8/8 pass, no repair prompts |
-| **API Surface** | 206 types · 62 Stable sections · 181 methods · 17 sentinels (golden-locked) |
+| **API Surface** | 210 types · 62 Stable sections · 182 methods · 17 sentinels (golden-locked) |
 | **Cross-compile** | `CGO_ENABLED=0` on Linux, `js/wasm`, `wasip1/wasm` |
 | **Static Analysis** | `go vet` + `gofmt` (default + corpus build tags) |
 | **Dependency Direction** | `internal/archlint` enforces R1-R5 rules in CI |

@@ -38,14 +38,12 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 	sb.WriteString(`<c:chartSpace xmlns:c="` + nsChartML + `" xmlns:a="` + nsDrawingML +
 		`" xmlns:r="` + nsOfficeDocument + `">`)
 	sb.WriteString(`<c:chart>`)
-	if cd.Title != "" {
-		t, err := esc(cd.Title)
+	if len(cd.TitleRuns) > 0 || cd.Title != "" {
+		frag, err := buildAxisTitle(cd.Title, 0, "", 0, cd.TitleRuns)
 		if err != nil {
-			return "", &BuildError{Op: "chart", Message: "title: " + err.Error(), Sentinel: ErrInvalidArgument}
+			return "", err
 		}
-		sb.WriteString(`<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r>` +
-			`<a:rPr lang="en-US"/><a:t>` + t + `</a:t></a:r></a:p></c:rich></c:tx>` +
-			`<c:overlay val="0"/></c:title>`)
+		sb.WriteString(frag)
 	}
 	sb.WriteString(`<c:autoTitleDeleted val="0"/>`)
 	if cd.Type == ChartBar3D {
@@ -180,6 +178,13 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 			}
 			sb.WriteString(`<c:axId val="` + strconv.Itoa(areaCatID) + `"/><c:axId val="` + strconv.Itoa(areaValID) + `"/></c:areaChart>`)
 		}
+		if len(cd.SecondaryBarSeries) > 0 {
+			sb.WriteString(`<c:barChart><c:barDir val="col"/><c:grouping val="` + barGrouping + `"/><c:varyColors val="0"/>`)
+			if err := writeSer(cd.SecondaryBarSeries, len(cd.Series)+len(cd.LineSeries)+len(cd.AreaSeries)); err != nil {
+				return "", err
+			}
+			sb.WriteString(`<c:gapWidth val="150"/><c:axId val="` + strconv.Itoa(catAxID+2) + `"/><c:axId val="` + strconv.Itoa(valAxID+2) + `"/></c:barChart>`)
+		}
 
 	case ChartLine:
 		sb.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
@@ -192,6 +197,15 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 		sb.WriteString(`<c:marker val="1"/>` +
 			`<c:axId val="` + strconv.Itoa(catAxID) + `"/>` +
 			`<c:axId val="` + strconv.Itoa(valAxID) + `"/></c:lineChart>`)
+		if len(cd.SecondaryLineSeries) > 0 {
+			sb.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+			if err := writeSer(cd.SecondaryLineSeries, len(cd.Series)); err != nil {
+				return "", err
+			}
+			sb.WriteString(`<c:marker val="1"/>` +
+				`<c:axId val="` + strconv.Itoa(catAxID+2) + `"/>` +
+				`<c:axId val="` + strconv.Itoa(valAxID+2) + `"/></c:lineChart>`)
+		}
 	case ChartPie:
 		sb.WriteString(`<c:pieChart><c:varyColors val="1"/>`)
 		if err := writeSer(cd.Series, 0); err != nil {
@@ -262,24 +276,62 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 		if cd.Axes != nil {
 			axOpts = *cd.Axes
 		}
-		sb.WriteString(BuildCatOrDateAxFragment(axOpts, catAxID, valAxID))
-		sb.WriteString(BuildValAxFragment(axOpts, valAxID, catAxID))
-		if cd.SecondaryAxis || cd.AreaSecondaryAxis {
-			sb.WriteString(`<c:catAx><c:axId val="` + strconv.Itoa(catAxID+2) + `"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:crossAx val="` + strconv.Itoa(valAxID+2) + `"/></c:catAx>`)
+		catFrag, err := BuildCatOrDateAxFragment(axOpts, catAxID, valAxID)
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(catFrag)
+		valFrag, err := BuildValAxFragment(axOpts, valAxID, catAxID)
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(valFrag)
+		if cd.SecondaryAxis || cd.AreaSecondaryAxis || len(cd.SecondaryLineSeries) > 0 || len(cd.SecondaryBarSeries) > 0 {
+			del, title := "1", ""
+			if axOpts.SecondaryCategoryTitle != "" {
+				del = "0"
+				size, family := axisTitleStyle(axOpts.TitleFontSize, axOpts.TitleFontFamily, 0, "")
+				var err error
+				title, err = buildAxisTitle(axOpts.SecondaryCategoryTitle, size, family, axOpts.SecondaryCategoryTitleRotation, nil)
+				if err != nil {
+					return "", err
+				}
+			}
+			sb.WriteString(`<c:catAx><c:axId val="` + strconv.Itoa(catAxID+2) + `"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="` + del + `"/><c:axPos val="b"/>` + title + `<c:crossAx val="` + strconv.Itoa(valAxID+2) + `"/></c:catAx>`)
 			secOpts := axOpts
 			secOpts.Position = "r"
-			sb.WriteString(BuildValAxFragment(secOpts, valAxID+2, catAxID+2))
+			secOpts.ValueTitle = axOpts.SecondaryValueTitle
+			secOpts.ValueTitleRotation = axOpts.SecondaryValueTitleRotation
+			secOpts.ValueTitleFontSize = axOpts.SecondaryValueTitleFontSize
+			secOpts.ValueTitleFontFamily = axOpts.SecondaryValueTitleFontFamily
+			secFrag, err := BuildValAxFragment(secOpts, valAxID+2, catAxID+2)
+			if err != nil {
+				return "", err
+			}
+			sb.WriteString(secFrag)
 		}
 	} else if cd.Type == ChartScatter || cd.Type == ChartBubble {
 		axOpts := ChartAxisOptions{}
 		if cd.Axes != nil {
 			axOpts = *cd.Axes
 		}
-		sb.WriteString(BuildValAxFragment(axOpts, catAxID, valAxID))
-		sb.WriteString(BuildValAxFragment(axOpts, valAxID, catAxID))
+		xOpts := axOpts
+		xOpts.ValueTitle = axOpts.CategoryTitle
+		xOpts.ValueTitleFontSize = axOpts.CategoryTitleFontSize
+		xOpts.ValueTitleFontFamily = axOpts.CategoryTitleFontFamily
+		xFrag, err := BuildValAxFragment(xOpts, catAxID, valAxID)
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(xFrag)
+		yFrag, err := BuildValAxFragment(axOpts, valAxID, catAxID)
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(yFrag)
 	}
 	sb.WriteString(`</c:plotArea>`)
-	if cd.LegendPosition != "" || len(cd.LegendHiddenSeries) > 0 || cd.LegendOverlay || cd.LegendFontSize > 0 || cd.LegendFontFamily != "" {
+	if cd.LegendPosition != "" || len(cd.LegendHiddenSeries) > 0 || cd.LegendOverlay || cd.LegendFontSize > 0 || cd.LegendFontFamily != "" || cd.LegendLayout != nil || cd.LegendBorder != nil || cd.LegendFill != nil {
 		sb.WriteString(`<c:legend>`)
 		if cd.LegendPosition != "" {
 			sb.WriteString(`<c:legendPos val="` + cd.LegendPosition + `"/>`)
@@ -287,11 +339,45 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 		for _, i := range cd.LegendHiddenSeries {
 			sb.WriteString(`<c:legendEntry><c:idx val="` + strconv.Itoa(i) + `"/><c:delete val="1"/></c:legendEntry>`)
 		}
+		if cd.LegendLayout != nil {
+			l := *cd.LegendLayout
+			sb.WriteString(`<c:layout><c:manualLayout><c:layoutTarget val="inner"/>`)
+			sb.WriteString(`<c:xMode val="factor"/><c:yMode val="factor"/><c:wMode val="factor"/><c:hMode val="factor"/>`)
+			sb.WriteString(`<c:x val="` + strconv.FormatFloat(l.X, 'f', -1, 64) + `"/>`)
+			sb.WriteString(`<c:y val="` + strconv.FormatFloat(l.Y, 'f', -1, 64) + `"/>`)
+			sb.WriteString(`<c:w val="` + strconv.FormatFloat(l.Width, 'f', -1, 64) + `"/>`)
+			sb.WriteString(`<c:h val="` + strconv.FormatFloat(l.Height, 'f', -1, 64) + `"/>`)
+			sb.WriteString(`</c:manualLayout></c:layout>`)
+		}
 		overlay := "0"
 		if cd.LegendOverlay {
 			overlay = "1"
 		}
 		sb.WriteString(`<c:overlay val="` + overlay + `"/>`)
+		if cd.LegendFill != nil || cd.LegendBorder != nil {
+			sb.WriteString(`<c:spPr>`)
+			if cd.LegendFill != nil {
+				f := *cd.LegendFill
+				if f.NoFill {
+					sb.WriteString(`<a:noFill/>`)
+				} else {
+					sb.WriteString(`<a:solidFill><a:srgbClr val="` + strings.ToUpper(f.Color) + `"/></a:solidFill>`)
+				}
+			}
+			if cd.LegendBorder != nil {
+				b := *cd.LegendBorder
+				if b.NoLine {
+					sb.WriteString(`<a:ln><a:noFill/></a:ln>`)
+				} else {
+					w := b.Width
+					if w == 0 {
+						w = 12700
+					}
+					sb.WriteString(`<a:ln w="` + strconv.FormatInt(w, 10) + `"><a:solidFill><a:srgbClr val="` + strings.ToUpper(b.Color) + `"/></a:solidFill></a:ln>`)
+				}
+			}
+			sb.WriteString(`</c:spPr>`)
+		}
 		if cd.LegendFontSize > 0 || cd.LegendFontFamily != "" {
 			sb.WriteString(`<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr`)
 			if cd.LegendFontSize > 0 {

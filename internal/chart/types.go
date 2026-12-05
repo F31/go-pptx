@@ -100,6 +100,7 @@ func (t ChartType) PlotElement() string {
 type ChartSpec struct {
 	Type       ChartType
 	Title      string
+	TitleRuns  []ChartTitleRun
 	Categories []string
 	Series     []ChartSeries
 	X, Y       int64
@@ -113,6 +114,10 @@ type ChartSpec struct {
 	SecondaryAxis bool
 	// AreaSeries 是 bar 主图上的面积叠加层（可与 LineSeries 共存）。
 	AreaSeries []ChartSeries
+	// SecondaryLineSeries 是 line 图上的次坐标轴折线层。
+	SecondaryLineSeries []ChartSeries
+	// SecondaryBarSeries 是 bar 图上的次坐标轴柱层。
+	SecondaryBarSeries []ChartSeries
 	// BarGrouping 是柱状图分组：空/clustered/stacked/percentStacked。
 	BarGrouping string
 	// LegendPosition 是图例位置：空/b/tr/l/r/t。
@@ -125,6 +130,12 @@ type ChartSpec struct {
 	LegendOverlay bool
 	// LegendFontFamily 是图例字体族（空=默认）。
 	LegendFontFamily string
+	// LegendLayout 是图例手工布局（nil=自动）。
+	LegendLayout *ChartLegendLayout
+	// LegendBorder 是图例边框（nil=默认）。
+	LegendBorder *ChartLegendBorder
+	// LegendFill 是图例背景填充（nil=默认）。
+	LegendFill *ChartLegendFill
 	// AreaSecondaryAxis 让面积叠加层使用次坐标轴（仅 bar+area）。
 	AreaSecondaryAxis bool
 }
@@ -152,6 +163,7 @@ type ChartSeries struct {
 type ChartData struct {
 	Type       ChartType
 	Title      string
+	TitleRuns  []ChartTitleRun
 	Categories []string
 	Series     []ChartSeries
 	DataLabel  *ChartDataLabel
@@ -162,6 +174,10 @@ type ChartData struct {
 	SecondaryAxis bool
 	// AreaSeries 是 bar 主图上的面积叠加层。
 	AreaSeries []ChartSeries
+	// SecondaryLineSeries 是 line 图上的次坐标轴折线层。
+	SecondaryLineSeries []ChartSeries
+	// SecondaryBarSeries 是 bar 图上的次坐标轴柱层。
+	SecondaryBarSeries []ChartSeries
 	// BarGrouping 是柱状图分组方式。
 	BarGrouping string
 	// LegendPosition 是图例位置。
@@ -174,8 +190,33 @@ type ChartData struct {
 	LegendOverlay bool
 	// LegendFontFamily 是图例字体族（空=默认）。
 	LegendFontFamily string
+	// LegendLayout 是图例手工布局（nil=自动）。
+	LegendLayout *ChartLegendLayout
+	// LegendBorder 是图例边框（nil=默认）。
+	LegendBorder *ChartLegendBorder
+	// LegendFill 是图例背景填充（nil=默认）。
+	LegendFill *ChartLegendFill
 	// AreaSecondaryAxis 表示面积叠加层使用次坐标轴。
 	AreaSecondaryAxis bool
+}
+
+// ChartLegendLayout 是图例手工布局（归一化 0..1）。
+type ChartLegendLayout struct {
+	X, Y          float64
+	Width, Height float64
+}
+
+// ChartLegendBorder 是图例边框（EMU + RRGGBB）。
+type ChartLegendBorder struct {
+	NoLine bool
+	Width  int64
+	Color  string
+}
+
+// ChartLegendFill 是图例背景填充（RRGGBB）。
+type ChartLegendFill struct {
+	NoFill bool
+	Color  string
 }
 
 // ChartDataLabel 描述图表级数据标签 c:dLbls（R 档）。Show=false 即不
@@ -289,6 +330,53 @@ type ChartAxisOptions struct {
 	ValueLogBase   int
 	Min, Max       Optional[float64]
 	Position       string // b / l / t / r，空保留默认
+	// CategoryTitle 是类别轴标题；散点/气泡图复用于 X 轴。
+	CategoryTitle string
+	// ValueTitle 是值轴标题；散点/气泡图用于 Y 轴。
+	ValueTitle string
+	// TitleFontSize 是轴标题字号（pt，0=默认）。
+	TitleFontSize int
+	// TitleFontFamily 是轴标题字体族（空=默认）。
+	TitleFontFamily string
+	// CategoryTitleRotation 是类别轴标题旋转角度（-90..90）。
+	CategoryTitleRotation int
+	// ValueTitleRotation 是值轴标题旋转角度（-90..90）。
+	ValueTitleRotation int
+	// SecondaryValueTitle 是次值轴标题（仅次坐标轴）。
+	SecondaryValueTitle string
+	// SecondaryValueTitleRotation 是次值轴标题旋转角度（-90..90）。
+	SecondaryValueTitleRotation int
+	// SecondaryCategoryTitle 是次类别轴标题；非空时显示次类别轴。
+	SecondaryCategoryTitle string
+	// SecondaryCategoryTitleRotation 是次类别轴标题旋转角度（-90..90）。
+	SecondaryCategoryTitleRotation int
+	// CategoryTitleFontSize / ValueTitleFontSize / SecondaryValueTitleFontSize
+	// 覆盖对应轴的字号；0 回退到 TitleFontSize。
+	CategoryTitleFontSize       int
+	ValueTitleFontSize          int
+	SecondaryValueTitleFontSize int
+	// 对应轴的字体族；空回退到 TitleFontFamily。
+	CategoryTitleFontFamily       string
+	ValueTitleFontFamily          string
+	SecondaryValueTitleFontFamily string
+	// CategoryTitleRuns / ValueTitleRuns / SecondaryValueTitleRuns 为富文本 runs；
+	// 非空时优先于对应纯文本标题。
+	CategoryTitleRuns       []ChartTitleRun
+	ValueTitleRuns          []ChartTitleRun
+	SecondaryValueTitleRuns []ChartTitleRun
+}
+
+// ChartTitleRun 是轴标题富文本的一个 run。
+type ChartTitleRun struct {
+	Text        string
+	Bold        bool
+	Italic      bool
+	Size        int
+	FontFamily  string
+	Color       string
+	Underline   string
+	Strike      string
+	SchemeColor string
 }
 
 // =============== Workbook Adapter (私有类型) ===============

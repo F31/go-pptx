@@ -238,22 +238,28 @@ func (s *Slide) AddChart(ctx context.Context, spec ChartSpec) (*ChartShape, erro
 		return nil, Annotate(err, "Slide.AddChart")
 	}
 	cd := ChartData{
-		Type:               spec.Type,
-		Title:              spec.Title,
-		Categories:         spec.Categories,
-		Series:             spec.Series,
-		DataLabel:          spec.DataLabel,
-		Axes:               spec.Axes,
-		LineSeries:         spec.LineSeries,
-		SecondaryAxis:      spec.SecondaryAxis,
-		AreaSeries:         spec.AreaSeries,
-		BarGrouping:        spec.BarGrouping,
-		AreaSecondaryAxis:  spec.AreaSecondaryAxis,
-		LegendPosition:     spec.LegendPosition,
-		LegendHiddenSeries: spec.LegendHiddenSeries,
-		LegendFontSize:     spec.LegendFontSize,
-		LegendOverlay:      spec.LegendOverlay,
-		LegendFontFamily:   spec.LegendFontFamily,
+		Type:                spec.Type,
+		Title:               spec.Title,
+		TitleRuns:           spec.TitleRuns,
+		Categories:          spec.Categories,
+		Series:              spec.Series,
+		DataLabel:           spec.DataLabel,
+		Axes:                spec.Axes,
+		LineSeries:          spec.LineSeries,
+		SecondaryAxis:       spec.SecondaryAxis,
+		AreaSeries:          spec.AreaSeries,
+		SecondaryLineSeries: spec.SecondaryLineSeries,
+		SecondaryBarSeries:  spec.SecondaryBarSeries,
+		BarGrouping:         spec.BarGrouping,
+		AreaSecondaryAxis:   spec.AreaSecondaryAxis,
+		LegendPosition:      spec.LegendPosition,
+		LegendHiddenSeries:  spec.LegendHiddenSeries,
+		LegendFontSize:      spec.LegendFontSize,
+		LegendOverlay:       spec.LegendOverlay,
+		LegendFontFamily:    spec.LegendFontFamily,
+		LegendLayout:        spec.LegendLayout,
+		LegendBorder:        spec.LegendBorder,
+		LegendFill:          spec.LegendFill,
 	}
 	if err := validateChartData(cd, "Slide.AddChart"); err != nil {
 		return nil, err
@@ -275,7 +281,7 @@ func (s *Slide) AddChart(ctx context.Context, spec ChartSpec) (*ChartShape, erro
 	wb, err := p.chartWorkbookBytes(ChartDataBook{
 		SheetName:  chartSheetName,
 		Categories: spec.Categories,
-		Series:     chartWorkbookSeries(spec.Series, spec.LineSeries, spec.AreaSeries),
+		Series:     chartWorkbookSeries(spec.Series, spec.LineSeries, spec.AreaSeries, spec.SecondaryLineSeries, spec.SecondaryBarSeries),
 	})
 	if err != nil {
 		return nil, Annotate(err, "Slide.AddChart")
@@ -543,7 +549,7 @@ func (c *ChartShape) SetData(cd ChartData) error {
 	wb, err := p.chartWorkbookBytes(ChartDataBook{
 		SheetName:  chartSheetName,
 		Categories: cd.Categories,
-		Series:     chartWorkbookSeries(cd.Series, cd.LineSeries, cd.AreaSeries),
+		Series:     chartWorkbookSeries(cd.Series, cd.LineSeries, cd.AreaSeries, cd.SecondaryLineSeries, cd.SecondaryBarSeries),
 	})
 	if err != nil {
 		return Annotate(err, op)

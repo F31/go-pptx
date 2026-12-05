@@ -1,6 +1,7 @@
 package pptx
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,9 @@ type ConnectorSpec struct {
 	StartSite    uint32
 	EndShapeID   ShapeID
 	EndSite      uint32
+	// AutoRoute 为 true 时由 Start/End 形状的边界计算 X/Y/Width/Height 与翻转。
+	// 要求 StartShapeID 与 EndShapeID 均非 0；忽略传入的几何框。
+	AutoRoute bool
 	// Line 为 nil 时写 1pt 黑色实线。
 	Line         *LineSpec
 	AltText      string
@@ -38,7 +42,11 @@ func (s *Slide) AddConnector(spec ConnectorSpec) (*OpaqueShape, error) {
 	if err := s.alive(); err != nil {
 		return nil, Annotate(err, op)
 	}
-	if spec.Width < 0 || spec.Height < 0 || (spec.Width == 0 && spec.Height == 0) {
+	if spec.AutoRoute {
+		if spec.StartShapeID == 0 || spec.EndShapeID == 0 {
+			return nil, &OperationError{Op: op, Message: "AutoRoute requires both endpoint shapes", Err: ErrInvalidArgument}
+		}
+	} else if spec.Width < 0 || spec.Height < 0 || (spec.Width == 0 && spec.Height == 0) {
 		return nil, &OperationError{Op: op, Message: "connector width/height must be non-negative and not both zero", Err: ErrInvalidArgument}
 	}
 	geom := spec.Geometry
@@ -60,15 +68,24 @@ func (s *Slide) AddConnector(spec ConnectorSpec) (*OpaqueShape, error) {
 		if id == 0 {
 			continue
 		}
-		if !connectorTargetExists(doc, tree, int64(id)) {
+		if connectorTargetNode(doc, tree, int64(id)) == nil {
 			return nil, &OperationError{Op: op, Message: "connector target shape not found", Err: ErrNotFound}
 		}
+	}
+	flipH, flipV := false, false
+	if spec.AutoRoute {
+		x, y, w, h, fh, fv, err := connectorRoute(doc, tree, spec.StartShapeID, spec.EndShapeID)
+		if err != nil {
+			return nil, Annotate(err, op)
+		}
+		spec.X, spec.Y, spec.Width, spec.Height = x, y, w, h
+		flipH, flipV = fh, fv
 	}
 	id, err := s.p.allocShapeID()
 	if err != nil {
 		return nil, Annotate(err, op)
 	}
-	frag, err := buildConnectorFragment(id, spec, geom, *line)
+	frag, err := buildConnectorFragment(id, spec, geom, *line, flipH, flipV)
 	if err != nil {
 		return nil, Annotate(err, op)
 	}
@@ -86,7 +103,7 @@ func (s *Slide) AddConnector(spec ConnectorSpec) (*OpaqueShape, error) {
 	return s.connectorHandleByID(id), nil
 }
 
-func buildConnectorFragment(id int64, spec ConnectorSpec, geom string, line LineSpec) (string, error) {
+func buildConnectorFragment(id int64, spec ConnectorSpec, geom string, line LineSpec, flipH, flipV bool) (string, error) {
 	name := spec.Name
 	if name == "" {
 		name = "Connector " + strconv.FormatInt(id, 10)
@@ -112,7 +129,14 @@ func buildConnectorFragment(id int64, spec ConnectorSpec, geom string, line Line
 	var sb strings.Builder
 	sb.WriteString(`<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="` + strconv.FormatInt(id, 10) + `" name="` + nv + `"` + descr + `/>`)
 	sb.WriteString(buildConnectorBinding(spec))
-	sb.WriteString(`<p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x="` + strconv.FormatInt(spec.X, 10) + `" y="` + strconv.FormatInt(spec.Y, 10) + `"/>`)
+	flip := ""
+	if flipH {
+		flip += ` flipH="1"`
+	}
+	if flipV {
+		flip += ` flipV="1"`
+	}
+	sb.WriteString(`<p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm` + flip + `><a:off x="` + strconv.FormatInt(spec.X, 10) + `" y="` + strconv.FormatInt(spec.Y, 10) + `"/>`)
 	sb.WriteString(`<a:ext cx="` + strconv.FormatInt(spec.Width, 10) + `" cy="` + strconv.FormatInt(spec.Height, 10) + `"/></a:xfrm>`)
 	sb.WriteString(`<a:prstGeom prst="` + geom + `"><a:avLst/></a:prstGeom>`)
 	sb.WriteString(ln)
@@ -120,17 +144,81 @@ func buildConnectorFragment(id int64, spec ConnectorSpec, geom string, line Line
 	return sb.String(), nil
 }
 
-func connectorTargetExists(doc *xmlstore.XMLDocument, tree *xmlstore.NodeRecord, id int64) bool {
+func connectorTargetNode(doc *xmlstore.XMLDocument, tree *xmlstore.NodeRecord, id int64) *xmlstore.NodeRecord {
 	for _, cid := range tree.Children {
 		c := doc.Node(cid)
 		if c == nil || c.Namespace != nsPresentationML || !isShapeElement(c.Local()) {
 			continue
 		}
 		if nid, ok := shapeCNvPrID(doc, c); ok && nid == id {
-			return true
+			return c
 		}
 	}
-	return false
+	return nil
+}
+
+func connectorRoute(doc *xmlstore.XMLDocument, tree *xmlstore.NodeRecord, startID, endID ShapeID) (int64, int64, int64, int64, bool, bool, error) {
+	return connectorRouteWith(doc, tree, startID, endID, 0, Rect{})
+}
+
+func connectorRouteWith(doc *xmlstore.XMLDocument, tree *xmlstore.NodeRecord, startID, endID ShapeID, overrideID ShapeID, override Rect) (int64, int64, int64, int64, bool, bool, error) {
+	startEl := connectorTargetNode(doc, tree, int64(startID))
+	endEl := connectorTargetNode(doc, tree, int64(endID))
+	if startEl == nil || endEl == nil {
+		return 0, 0, 0, 0, false, false, &OperationError{Op: "connector route", Message: "target shape not found", Err: ErrNotFound}
+	}
+	sx, err := shapeXfrmOf(doc, startEl)
+	if err != nil {
+		return 0, 0, 0, 0, false, false, err
+	}
+	ex, err := shapeXfrmOf(doc, endEl)
+	if err != nil {
+		return 0, 0, 0, 0, false, false, err
+	}
+	sr, er := sx.bounds(), ex.bounds()
+	if startID == overrideID {
+		sr = override
+	}
+	if endID == overrideID {
+		er = override
+	}
+	sc := Point{X: sr.X + sr.W/2, Y: sr.Y + sr.H/2}
+	ec := Point{X: er.X + er.W/2, Y: er.Y + er.H/2}
+	sp := rectAnchor(sr, ec)
+	ep := rectAnchor(er, sc)
+	minX, maxX := sp.X, ep.X
+	if minX > maxX {
+		minX, maxX = maxX, minX
+	}
+	minY, maxY := sp.Y, ep.Y
+	if minY > maxY {
+		minY, maxY = maxY, minY
+	}
+	w, h := maxX-minX, maxY-minY
+	if w == 0 && h == 0 {
+		w, h = 1, 1
+	}
+	return int64(minX), int64(minY), int64(w), int64(h), sp.X > ep.X, sp.Y > ep.Y, nil
+}
+
+func rectAnchor(r Rect, toward Point) Point {
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	dx, dy := toward.X-cx, toward.Y-cy
+	if dx == 0 && dy == 0 {
+		return Point{X: cx, Y: cy}
+	}
+	t := math.Inf(1)
+	if dx > 0 {
+		t = math.Min(t, float64(r.Right()-cx)/float64(dx))
+	} else if dx < 0 {
+		t = math.Min(t, float64(r.X-cx)/float64(dx))
+	}
+	if dy > 0 {
+		t = math.Min(t, float64(r.Bottom()-cy)/float64(dy))
+	} else if dy < 0 {
+		t = math.Min(t, float64(r.Y-cy)/float64(dy))
+	}
+	return Point{X: cx + EMU(float64(dx)*t), Y: cy + EMU(float64(dy)*t)}
 }
 
 func buildConnectorBinding(spec ConnectorSpec) string {

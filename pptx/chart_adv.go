@@ -41,6 +41,18 @@ type ChartTrendline = chartinternal.ChartTrendline
 // ChartAxisOptions 描述轴扩展（R 档）。
 type ChartAxisOptions = chartinternal.ChartAxisOptions
 
+// ChartLegendLayout 描述图例手工布局（归一化 0..1）。
+type ChartLegendLayout = chartinternal.ChartLegendLayout
+
+// ChartLegendBorder 描述图例边框（EMU + RRGGBB）。
+type ChartLegendBorder = chartinternal.ChartLegendBorder
+
+// ChartLegendFill 描述图例背景填充（RRGGBB）。
+type ChartLegendFill = chartinternal.ChartLegendFill
+
+// ChartTitleRun 是轴标题富文本的一个 run。
+type ChartTitleRun = chartinternal.ChartTitleRun
+
 // iota 枚举值别名（根包公共 API 保留 ChartErr*/ChartTrend* 名字）。
 const (
 	// ChartErrStandardDeviation 对应 c:errBarType val="stdDev"。

@@ -97,3 +97,38 @@ func TestAddOLEObject_Linked(t *testing.T) {
 		t.Fatal("linked OLE should not add embedding part")
 	}
 }
+
+func TestAddOLEObject_ShowAsIconAndManualLink(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	if _, err := s.AddOLEObject(context.Background(), OLEObjectSpec{
+		Data: []byte("ole-binary"), ProgID: "Package", Name: "Icon",
+		X: 0, Y: 0, Width: 1000000, Height: 1000000, ShowAsIcon: true,
+	}); err != nil {
+		t.Fatalf("ShowAsIcon: %v", err)
+	}
+	raw, _ := PartBytes(p, PartName(s.PartName()))
+	if !strings.Contains(string(raw), `showAsIcon="1"`) {
+		t.Fatalf("showAsIcon missing: %s", raw)
+	}
+	if _, err := s.AddOLEObject(context.Background(), OLEObjectSpec{
+		LinkTarget: `C:\data\book.xls`, ProgID: "Excel.Sheet.8", Name: "Manual",
+		X: 0, Y: 0, Width: 1000000, Height: 1000000, LinkManualUpdate: true,
+	}); err != nil {
+		t.Fatalf("manual link: %v", err)
+	}
+	raw, _ = PartBytes(p, PartName(s.PartName()))
+	if !strings.Contains(string(raw), `<p:link updateAutomatic="0"/>`) {
+		t.Fatalf("manual link missing: %s", raw)
+	}
+	before, _ := PartBytes(p, PartName(s.PartName()))
+	if _, err := s.AddOLEObject(context.Background(), OLEObjectSpec{
+		Data: []byte("x"), ProgID: "Package", Width: 1, Height: 1, LinkManualUpdate: true,
+	}); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("manual embed err = %v", err)
+	}
+	after, _ := PartBytes(p, PartName(s.PartName()))
+	if string(before) != string(after) {
+		t.Fatal("rejected manual link left residue")
+	}
+}

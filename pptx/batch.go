@@ -173,7 +173,7 @@ func (b *Batch) AddChart(ctx context.Context, spec ChartSpec) (ShapeID, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, b.fail(len(b.items), Annotate(err, op))
 	}
-	cd := ChartData{Type: spec.Type, Title: spec.Title, Categories: spec.Categories, Series: spec.Series, DataLabel: spec.DataLabel, Axes: spec.Axes, LineSeries: spec.LineSeries, SecondaryAxis: spec.SecondaryAxis, AreaSeries: spec.AreaSeries, BarGrouping: spec.BarGrouping, AreaSecondaryAxis: spec.AreaSecondaryAxis, LegendPosition: spec.LegendPosition, LegendHiddenSeries: spec.LegendHiddenSeries, LegendFontSize: spec.LegendFontSize, LegendOverlay: spec.LegendOverlay, LegendFontFamily: spec.LegendFontFamily}
+	cd := ChartData{Type: spec.Type, Title: spec.Title, TitleRuns: spec.TitleRuns, Categories: spec.Categories, Series: spec.Series, DataLabel: spec.DataLabel, Axes: spec.Axes, LineSeries: spec.LineSeries, SecondaryAxis: spec.SecondaryAxis, AreaSeries: spec.AreaSeries, SecondaryLineSeries: spec.SecondaryLineSeries, SecondaryBarSeries: spec.SecondaryBarSeries, BarGrouping: spec.BarGrouping, AreaSecondaryAxis: spec.AreaSecondaryAxis, LegendPosition: spec.LegendPosition, LegendHiddenSeries: spec.LegendHiddenSeries, LegendFontSize: spec.LegendFontSize, LegendOverlay: spec.LegendOverlay, LegendFontFamily: spec.LegendFontFamily, LegendLayout: spec.LegendLayout, LegendBorder: spec.LegendBorder, LegendFill: spec.LegendFill}
 	if err := validateChartData(cd, op); err != nil {
 		return 0, b.fail(len(b.items), err)
 	}
@@ -184,7 +184,7 @@ func (b *Batch) AddChart(ctx context.Context, spec ChartSpec) (ShapeID, error) {
 	if err != nil {
 		return 0, b.fail(len(b.items), err)
 	}
-	wb, err := b.s.p.chartWorkbookBytes(ChartDataBook{SheetName: chartSheetName, Categories: spec.Categories, Series: chartWorkbookSeries(spec.Series, spec.LineSeries, spec.AreaSeries)})
+	wb, err := b.s.p.chartWorkbookBytes(ChartDataBook{SheetName: chartSheetName, Categories: spec.Categories, Series: chartWorkbookSeries(spec.Series, spec.LineSeries, spec.AreaSeries, spec.SecondaryLineSeries, spec.SecondaryBarSeries)})
 	if err != nil {
 		return 0, b.fail(len(b.items), Annotate(err, op))
 	}

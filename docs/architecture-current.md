@@ -432,3 +432,88 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartSpec/ChartData.LegendFontFamily`：legend txPr `a:latin@typeface`。
 - 决策见 `docs/adr/ADR-063-chart-legend-font.md`。
+
+## Update 2026-12-05: v2.4 Axis Title
+
+- `ChartAxisOptions.CategoryTitle` / `ValueTitle`：catAx/valAx `c:title`。
+- 决策见 `docs/adr/ADR-064-chart-axis-title.md`。
+
+## Update 2026-12-05: v2.4 Axis Title Font
+
+- `ChartAxisOptions.TitleFontSize` / `TitleFontFamily`：轴标题 `a:rPr` 字号与 `a:latin`。
+- 决策见 `docs/adr/ADR-065-chart-axis-title-font.md`。
+
+## Update 2026-12-05: v2.4 Axis Title Rotation
+
+- `ChartAxisOptions.CategoryTitleRotation` / `ValueTitleRotation`：轴标题 `a:bodyPr@rot`。
+- 决策见 `docs/adr/ADR-066-chart-axis-title-rotation.md`。
+
+## Update 2026-12-05: v2.4 Legend Layout
+
+- `ChartLegendLayout` + `LegendLayout`：legend manualLayout factor 布局。
+- 决策见 `docs/adr/ADR-067-chart-legend-layout.md`。
+
+## Update 2026-12-05: v2.4 Secondary Axis Title
+
+- `ChartAxisOptions.SecondaryValueTitle` / `SecondaryValueTitleRotation`：次值轴标题。
+- 决策见 `docs/adr/ADR-068-chart-secondary-title.md`。
+
+## Update 2026-12-05: v2.4 Legend Border
+
+- `ChartLegendBorder` + `LegendBorder`：legend `spPr/ln` 实线或 noLine。
+- 决策见 `docs/adr/ADR-069-chart-legend-border.md`。
+
+## Update 2026-12-05: v2.4 Legend Fill
+
+- `ChartLegendFill` + `LegendFill`：legend `spPr` 直接填充。
+- 决策见 `docs/adr/ADR-070-chart-legend-fill.md`。
+
+## Update 2026-12-05: v2.4 Per-Axis Title Styles
+
+- `Category/Value/SecondaryValueTitleFontSize` + `...FontFamily`：按轴覆盖。
+- 决策见 `docs/adr/ADR-071-chart-axis-title-per-axis.md`。
+
+## Update 2026-12-05: v2.4 Connector AutoRoute
+
+- `ConnectorSpec.AutoRoute`：创建期由双端点形状计算 xfrm/flip。
+- 决策见 `docs/adr/ADR-072-connector-autoroute.md`。
+
+## Update 2026-12-05: v2.4 OLE Activation
+
+- `OLEObjectSpec.ShowAsIcon` / `LinkManualUpdate`：OLE 图标与链接更新策略。
+- 决策见 `docs/adr/ADR-073-ole-activation.md`。
+
+## Update 2026-12-05: v2.4 Axis Title Runs
+
+- `ChartTitleRun` + 三组轴标题 Runs：轴标题富文本。
+- 决策见 `docs/adr/ADR-074-chart-axis-title-runs.md`。
+
+## Update 2026-12-05: v2.4 Title Run Decoration
+
+- `ChartTitleRun.Underline` / `Strike` / `SchemeColor`：run 装饰与主题色。
+- 决策见 `docs/adr/ADR-075-chart-title-run-decoration.md`。
+
+## Update 2026-12-05: v2.4 Line Secondary Series
+
+- `ChartSpec/ChartData.SecondaryLineSeries`：折线图次坐标轴系列。
+- 决策见 `docs/adr/ADR-076-chart-line-secondary.md`。
+
+## Update 2026-12-05: v2.4 Bar Secondary Series
+
+- `ChartSpec/ChartData.SecondaryBarSeries`：柱状图次坐标轴系列。
+- 决策见 `docs/adr/ADR-077-chart-bar-secondary.md`。
+
+## Update 2026-12-05: v2.4 Shape Position Reroute
+
+- `Slide.SetShapePosition` + 绑定连接符重路由。
+- 决策见 `docs/adr/ADR-078-shape-position-reroute.md`。
+
+## Update 2026-12-05: v2.4 Secondary Category Title
+
+- `ChartAxisOptions.SecondaryCategoryTitle` / `...Rotation`：次类别轴标题。
+- 决策见 `docs/adr/ADR-079-chart-secondary-category-title.md`。
+
+## Update 2026-12-05: v2.4 Chart Title Runs
+
+- `ChartSpec/ChartData.TitleRuns`：主图表标题富文本。
+- 决策见 `docs/adr/ADR-080-chart-title-runs.md`。

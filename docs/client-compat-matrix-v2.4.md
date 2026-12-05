@@ -22,6 +22,16 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - stacked bar (`grouping=stacked`)
 - area overlay with secondary axis
 - legend at bottom + hidden entry + font size/overlay + Arial font
+- chart title Combo (red bold)
+- axis titles rich Q/uarter (blue bold + underline/theme color) + Revenue + value title -90°
+- legend manual layout x=0.65/w=0.3
+- note: PowerPoint drops legend spPr/txPr when manualLayout is present; styles are verified on chart6 without layout
+- secondary axis titles Amount/Rate + Right Cat + 12/9pt Courier/Verdana
+- line+line secondary series Left/Right
+- bar+bar secondary series Left/Right
+- auto-routed connector between group/custom shape
+- SetShapePosition moves custom shape and reroutes connector
+- bubble legend yellow fill + 1pt red border + 12pt Arial
 
 | Client | Version | Open | Save/Resave | Notes |
 |---|---|---|---|---|
@@ -34,5 +44,8 @@ Evidence: `.l3-output/links/01-links-custom.{pptx,pdf,ppt-resaved.pptx,wpp-resav
 ## OLE sample
 
 `scripts/gen_ole` 嵌入/链接有效 `.xls`：PowerPoint 16 与 WPS 12 `OPEN=ok SAVE=ok`；LibreOffice PDF ok。
+
+- 嵌入对象 `showAsIcon="1"` 重存保留。
+- 链接对象 `updateAutomatic="0"` 重存可被客户端省略（默认 false），语义仍为手动更新。
 
 Known limits: 未验证点击行为；只验证文件可打开/可导出。自动路由/freeform、alpha mask 几何、公式求值、其他组合/多线多轴不在本批次。

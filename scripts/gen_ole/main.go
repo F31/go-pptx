@@ -18,6 +18,8 @@ func main() {
 	dataPath := flag.String("data", "", "OLE compound file to embed")
 	progID := flag.String("progid", "Package", "OLE ProgID")
 	link := flag.String("link", "", "linked OLE target (instead of -data)")
+	icon := flag.Bool("icon", false, "show OLE object as icon")
+	manual := flag.Bool("manual", false, "disable automatic link update")
 	out := flag.String("out", ".l3-output/links/ole.pptx", "output pptx")
 	flag.Parse()
 	if *dataPath == "" && *link == "" {
@@ -42,6 +44,7 @@ func main() {
 	if _, err := s.AddOLEObject(context.Background(), pptx.OLEObjectSpec{
 		Data: data, LinkTarget: *link, ProgID: *progID, Name: "Object",
 		X: 1000000, Y: 1000000, Width: 3000000, Height: 2000000,
+		ShowAsIcon: *icon, LinkManualUpdate: *manual,
 	}); err != nil {
 		panic(err)
 	}

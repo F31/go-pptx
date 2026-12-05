@@ -1034,3 +1034,258 @@ func TestChartAddChart_LegendFontFamily(t *testing.T) {
 		t.Fatalf("Data = %+v, %v", data, err)
 	}
 }
+
+func TestChartAddChart_AxisTitles(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Axes = &ChartAxisOptions{CategoryTitle: "Quarter", ValueTitle: "Revenue", TitleFontSize: 11, TitleFontFamily: "Arial", ValueTitleRotation: -90}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart axis titles: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, ">Quarter<") || !strings.Contains(raw, ">Revenue<") ||
+		!strings.Contains(raw, `sz="1100"`) || !strings.Contains(raw, `<a:latin typeface="Arial"/>`) ||
+		!strings.Contains(raw, `rot="-5400000"`) {
+		t.Fatalf("axis titles/font/rotation missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Axes == nil || data.Axes.CategoryTitle != "Quarter" || data.Axes.ValueTitle != "Revenue" ||
+		data.Axes.TitleFontSize != 11 || data.Axes.TitleFontFamily != "Arial" || data.Axes.ValueTitleRotation != -90 {
+		t.Fatalf("Data.Axes = %+v, %v", data.Axes, err)
+	}
+}
+
+func TestChartAddChart_LegendLayout(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LegendLayout = &ChartLegendLayout{X: 0.65, Y: 0.05, Width: 0.3, Height: 0.2}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart legend layout: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<c:xMode val="factor"/>`) || !strings.Contains(raw, `<c:x val="0.65"/>`) {
+		t.Fatalf("legend layout missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.LegendLayout == nil || *data.LegendLayout != *spec.LegendLayout {
+		t.Fatalf("Data.LegendLayout = %+v, %v", data.LegendLayout, err)
+	}
+}
+
+func TestChartAddChart_SecondaryTitle(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.SecondaryAxis = true
+	spec.LineSeries = []ChartSeries{{Name: "rate", Values: []float64{40, 44, 41}}}
+	spec.Axes = &ChartAxisOptions{
+		ValueTitle: "Amount", SecondaryValueTitle: "Rate",
+		ValueTitleRotation: -90, SecondaryValueTitleRotation: -90,
+	}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart secondary title: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, ">Amount<") || !strings.Contains(raw, ">Rate<") {
+		t.Fatalf("secondary title missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Axes == nil || data.Axes.SecondaryValueTitle != "Rate" ||
+		data.Axes.SecondaryValueTitleRotation != -90 {
+		t.Fatalf("Data.Axes = %+v, %v", data.Axes, err)
+	}
+}
+
+func TestChartAddChart_LegendBorder(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LegendBorder = &ChartLegendBorder{Width: 25400, Color: "FF0000"}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart legend border: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `a:ln w="25400"`) || !strings.Contains(raw, `srgbClr val="FF0000"`) {
+		t.Fatalf("legend border missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.LegendBorder == nil || *data.LegendBorder != *spec.LegendBorder {
+		t.Fatalf("Data.LegendBorder = %+v, %v", data.LegendBorder, err)
+	}
+}
+
+func TestChartAddChart_LegendFill(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.LegendFill = &ChartLegendFill{Color: "FFFF00"}
+	spec.LegendBorder = &ChartLegendBorder{Width: 25400, Color: "FF0000"}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart legend fill: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `srgbClr val="FFFF00"`) || !strings.Contains(raw, `a:ln w="25400"`) {
+		t.Fatalf("legend fill/border missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.LegendFill == nil || *data.LegendFill != *spec.LegendFill || data.LegendBorder == nil {
+		t.Fatalf("Data.LegendFill = %+v, %v", data.LegendFill, err)
+	}
+}
+
+func TestChartAddChart_AxisTitlePerAxisStyles(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Axes = &ChartAxisOptions{
+		TitleFontSize: 11, TitleFontFamily: "Arial",
+		CategoryTitle: "Q", CategoryTitleFontSize: 10, CategoryTitleFontFamily: "Times New Roman",
+		ValueTitle: "V", ValueTitleFontSize: 12, ValueTitleFontFamily: "Courier New",
+	}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart per-axis title styles: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{`sz="1000"`, `sz="1200"`, `typeface="Times New Roman"`, `typeface="Courier New"`} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("missing %s: %s", want, raw)
+		}
+	}
+	data, err := cs.Data()
+	if err != nil || data.Axes == nil || data.Axes.CategoryTitleFontSize != 10 ||
+		data.Axes.ValueTitleFontFamily != "Courier New" {
+		t.Fatalf("Data.Axes = %+v, %v", data.Axes, err)
+	}
+}
+
+func TestChartAddChart_AxisTitleRuns(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Axes = &ChartAxisOptions{CategoryTitleRuns: []ChartTitleRun{
+		{Text: "Q", Bold: true, Size: 10, FontFamily: "Arial", Color: "0070C0"},
+		{Text: "1", Underline: "sng", SchemeColor: "accent1"},
+	}}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart axis title runs: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{`b="1"`, `srgbClr val="0070C0"`, `u="sng"`, `schemeClr val="accent1"`, `<a:t>Q</a:t>`, `<a:t>1</a:t>`} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("missing %s: %s", want, raw)
+		}
+	}
+	data, err := cs.Data()
+	if err != nil || data.Axes == nil || len(data.Axes.CategoryTitleRuns) != 2 ||
+		data.Axes.CategoryTitleRuns[0].Color != "0070C0" || data.Axes.CategoryTitleRuns[1].Underline != "sng" ||
+		data.Axes.CategoryTitleRuns[1].SchemeColor != "accent1" {
+		t.Fatalf("Data.Axes = %+v, %v", data.Axes, err)
+	}
+}
+
+func TestChartAddChart_LineSecondarySeries(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartLine
+	spec.LineSeries = nil
+	spec.SecondaryLineSeries = []ChartSeries{{Name: "rate", Values: []float64{40, 44, 41}}}
+	spec.Axes = &ChartAxisOptions{ValueTitle: "Amount", SecondaryValueTitle: "Rate", SecondaryValueTitleRotation: -90}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart line secondary: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, "<c:lineChart>") != 2 || !strings.Contains(raw, ">Rate<") {
+		t.Fatalf("secondary line chart missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || len(data.SecondaryLineSeries) != 1 || data.Axes == nil ||
+		data.Axes.SecondaryValueTitle != "Rate" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_BarSecondarySeries(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.SecondaryBarSeries = []ChartSeries{{Name: "rate", Values: []float64{40, 44, 41}}}
+	spec.Axes = &ChartAxisOptions{ValueTitle: "Amount", SecondaryValueTitle: "Rate", SecondaryValueTitleRotation: -90}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart bar secondary: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, "<c:barChart>") != 2 || !strings.Contains(raw, ">Rate<") {
+		t.Fatalf("secondary bar chart missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || len(data.SecondaryBarSeries) != 1 || data.Axes == nil ||
+		data.Axes.SecondaryValueTitle != "Rate" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_SecondaryCategoryTitle(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.SecondaryBarSeries = []ChartSeries{{Name: "rate", Values: []float64{40, 44, 41}}}
+	spec.Axes = &ChartAxisOptions{SecondaryCategoryTitle: "Right Cat"}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart secondary category title: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, ">Right Cat<") || strings.Count(raw, `<c:delete val="0"/>`) != 4 {
+		t.Fatalf("secondary category title missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Axes == nil || data.Axes.SecondaryCategoryTitle != "Right Cat" {
+		t.Fatalf("Data.Axes = %+v, %v", data.Axes, err)
+	}
+}
+
+func TestChartAddChart_TitleRuns(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Title = ""
+	spec.TitleRuns = []ChartTitleRun{
+		{Text: "Rich", Bold: true, Color: "0070C0"},
+		{Text: " Title", Underline: "sng"},
+	}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart title runs: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<a:t>Rich</a:t>`) || !strings.Contains(raw, `u="sng"`) {
+		t.Fatalf("title runs missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || len(data.TitleRuns) != 2 || data.Title != "Rich Title" {
+		t.Fatalf("Data title/runs = %q/%+v, %v", data.Title, data.TitleRuns, err)
+	}
+}

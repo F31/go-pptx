@@ -87,6 +87,7 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				cd.Title = NodeText(doc, rich)
 			}
 		}
+		cd.TitleRuns = titleRuns(doc, title)
 	}
 	// plotArea 下的图表组元素决定图表类型
 	plotArea := childOfKind(doc, chart, nsChartML, "plotArea", 0)
@@ -154,6 +155,51 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 			cs.ErrorBars = ParseChartErrBars(doc, eb)
 		}
 		cd.Series = append(cd.Series, cs)
+	}
+	if cd.Type == ChartLine {
+		for _, c := range plotArea.Children {
+			cn := doc.Node(c)
+			if cn.Namespace != nsChartML || cn.Local() != "lineChart" || cn.ID == plot.ID {
+				continue
+			}
+			cd.SecondaryAxis = true
+			for _, sc := range cn.Children {
+				sn := doc.Node(sc)
+				if sn.Namespace != nsChartML || sn.Local() != "ser" {
+					continue
+				}
+				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
+				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
+					cs.Trendline = ParseChartTrendline(doc, tr)
+				}
+				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
+					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				cd.SecondaryLineSeries = append(cd.SecondaryLineSeries, cs)
+			}
+		}
+	}
+	if cd.Type == ChartBar {
+		for _, c := range plotArea.Children {
+			cn := doc.Node(c)
+			if cn.Namespace != nsChartML || cn.Local() != "barChart" || cn.ID == plot.ID {
+				continue
+			}
+			for _, sc := range cn.Children {
+				sn := doc.Node(sc)
+				if sn.Namespace != nsChartML || sn.Local() != "ser" {
+					continue
+				}
+				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
+				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
+					cs.Trendline = ParseChartTrendline(doc, tr)
+				}
+				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
+					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				cd.SecondaryBarSeries = append(cd.SecondaryBarSeries, cs)
+			}
+		}
 	}
 	if cd.Type == ChartBar {
 		for _, c := range plotArea.Children {
@@ -233,6 +279,48 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 			idx, err := strconv.Atoi(idxRaw)
 			if err == nil && idx >= 0 && (del == "1" || del == "true") {
 				cd.LegendHiddenSeries = append(cd.LegendHiddenSeries, idx)
+			}
+		}
+		if layout := childOfKind(doc, legend, nsChartML, "layout", 0); layout != nil {
+			if ml := childOfKind(doc, layout, nsChartML, "manualLayout", 0); ml != nil {
+				if x, okX := parseAxisFloat(doc, ml, "x"); okX {
+					if y, okY := parseAxisFloat(doc, ml, "y"); okY {
+						if w, okW := parseAxisFloat(doc, ml, "w"); okW {
+							if h, okH := parseAxisFloat(doc, ml, "h"); okH {
+								cd.LegendLayout = &ChartLegendLayout{X: x, Y: y, Width: w, Height: h}
+							}
+						}
+					}
+				}
+			}
+		}
+		if spPr := childOfKind(doc, legend, nsChartML, "spPr", 0); spPr != nil {
+			if childOfKind(doc, spPr, nsDrawingML, "noFill", 0) != nil {
+				cd.LegendFill = &ChartLegendFill{NoFill: true}
+			} else if sf := childOfKind(doc, spPr, nsDrawingML, "solidFill", 0); sf != nil {
+				if srgb := childOfKind(doc, sf, nsDrawingML, "srgbClr", 0); srgb != nil {
+					if v, ok := srgb.Attr("", "val"); ok {
+						cd.LegendFill = &ChartLegendFill{Color: v}
+					}
+				}
+			}
+			if ln := childOfKind(doc, spPr, nsDrawingML, "ln", 0); ln != nil {
+				b := &ChartLegendBorder{}
+				if w, ok := ln.Attr("", "w"); ok {
+					if n, err := strconv.ParseInt(w, 10, 64); err == nil {
+						b.Width = n
+					}
+				}
+				if childOfKind(doc, ln, nsDrawingML, "noFill", 0) != nil {
+					b.NoLine = true
+				} else if sf := childOfKind(doc, ln, nsDrawingML, "solidFill", 0); sf != nil {
+					if srgb := childOfKind(doc, sf, nsDrawingML, "srgbClr", 0); srgb != nil {
+						b.Color, _ = srgb.Attr("", "val")
+					}
+				}
+				if b.NoLine || b.Color != "" {
+					cd.LegendBorder = b
+				}
 			}
 		}
 		if ov := childOfKind(doc, legend, nsChartML, "overlay", 0); ov != nil {
@@ -339,42 +427,205 @@ func ParseChartErrBars(doc *xmlstore.XMLDocument, eb *xmlstore.NodeRecord) *Char
 	return out
 }
 
-// ParseChartAxes 读回 catAx/dateAx/valAx 扩展配置。
+// ParseChartAxes 读回 catAx/dateAx/valAx 扩展配置与轴标题。
 func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *ChartAxisOptions {
 	out := &ChartAxisOptions{}
-	for _, lk := range []string{"catAx", "dateAx", "valAx"} {
-		ax := childOfKind(doc, plotArea, nsChartML, lk, 0)
-		if ax == nil {
-			continue
-		}
-		switch lk {
-		case "dateAx":
+	catAx := childOfKind(doc, plotArea, nsChartML, "catAx", 0)
+	if catAx == nil {
+		if dateAx := childOfKind(doc, plotArea, nsChartML, "dateAx", 0); dateAx != nil {
 			out.CategoryAsDate = true
-		case "valAx":
-			if n := childOfKind(doc, ax, nsChartML, "scaling", 0); n != nil {
-				if lb := childOfKind(doc, n, nsChartML, "logBase", 0); lb != nil {
-					v, _ := lb.Attr("", "val")
-					if p, err := strconv.Atoi(v); err == nil {
-						out.ValueLogBase = p
-					}
-				}
-			}
-			if v := childText(doc, ax, nsChartML, "min", 0); v != "" {
-				if f, err := strconv.ParseFloat(v, 64); err == nil {
-					out.Min = NewOptional(f)
-				}
-			}
-			if v := childText(doc, ax, nsChartML, "max", 0); v != "" {
-				if f, err := strconv.ParseFloat(v, 64); err == nil {
-					out.Max = NewOptional(f)
-				}
-			}
-		}
-		if p, ok := ax.Attr("", "axPos"); ok {
-			out.Position = p
+			catAx = dateAx
 		}
 	}
+	if catAx != nil {
+		if p, ok := catAx.Attr("", "axPos"); ok {
+			out.Position = p
+		}
+		out.CategoryTitle, out.CategoryTitleFontSize, out.CategoryTitleFontFamily, out.CategoryTitleRotation = parseAxisTitle(doc, catAx)
+		out.CategoryTitleRuns = axisTitleRuns(doc, catAx)
+		if out.CategoryTitle != "" {
+			out.TitleFontSize, out.TitleFontFamily = out.CategoryTitleFontSize, out.CategoryTitleFontFamily
+		}
+	}
+	var cats []*xmlstore.NodeRecord
+	for _, cid := range plotArea.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace == nsChartML && (cn.Local() == "catAx" || cn.Local() == "dateAx") {
+			cats = append(cats, cn)
+		}
+	}
+	if len(cats) > 1 {
+		out.SecondaryCategoryTitle, _, _, out.SecondaryCategoryTitleRotation = parseAxisTitle(doc, cats[1])
+	}
+	var vals []*xmlstore.NodeRecord
+	for _, cid := range plotArea.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace == nsChartML && cn.Local() == "valAx" {
+			vals = append(vals, cn)
+		}
+	}
+	if len(vals) > 0 {
+		valAx := vals[0]
+		if n := childOfKind(doc, valAx, nsChartML, "scaling", 0); n != nil {
+			if lb := childOfKind(doc, n, nsChartML, "logBase", 0); lb != nil {
+				v, _ := lb.Attr("", "val")
+				if p, err := strconv.Atoi(v); err == nil {
+					out.ValueLogBase = p
+				}
+			}
+		}
+		if v := childText(doc, valAx, nsChartML, "min", 0); v != "" {
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				out.Min = NewOptional(f)
+			}
+		}
+		if v := childText(doc, valAx, nsChartML, "max", 0); v != "" {
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				out.Max = NewOptional(f)
+			}
+		}
+		if p, ok := valAx.Attr("", "axPos"); ok {
+			out.Position = p
+		}
+		out.ValueTitle, out.ValueTitleFontSize, out.ValueTitleFontFamily, out.ValueTitleRotation = parseAxisTitle(doc, valAx)
+		out.ValueTitleRuns = axisTitleRuns(doc, valAx)
+		if out.TitleFontSize == 0 && out.TitleFontFamily == "" {
+			out.TitleFontSize, out.TitleFontFamily = out.ValueTitleFontSize, out.ValueTitleFontFamily
+		}
+	}
+	if len(vals) > 1 && (childOfKind(doc, plotArea, nsChartML, "scatterChart", 0) != nil ||
+		childOfKind(doc, plotArea, nsChartML, "bubbleChart", 0) != nil) {
+		out.CategoryTitle, out.CategoryTitleFontSize, out.CategoryTitleFontFamily, out.CategoryTitleRotation = parseAxisTitle(doc, vals[0])
+		out.CategoryTitleRuns = axisTitleRuns(doc, vals[0])
+		out.TitleFontSize, out.TitleFontFamily = out.CategoryTitleFontSize, out.CategoryTitleFontFamily
+		out.ValueTitle, out.ValueTitleFontSize, out.ValueTitleFontFamily, out.ValueTitleRotation = parseAxisTitle(doc, vals[1])
+		out.ValueTitleRuns = axisTitleRuns(doc, vals[1])
+	} else if len(vals) > 1 {
+		out.SecondaryValueTitle, out.SecondaryValueTitleFontSize, out.SecondaryValueTitleFontFamily, out.SecondaryValueTitleRotation = parseAxisTitle(doc, vals[1])
+		out.SecondaryValueTitleRuns = axisTitleRuns(doc, vals[1])
+	}
 	return out
+}
+
+func parseAxisFloat(doc *xmlstore.XMLDocument, parent *xmlstore.NodeRecord, local string) (float64, bool) {
+	v := childText(doc, parent, nsChartML, local, 0)
+	if v == "" {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	return f, err == nil
+}
+
+func axisTitleRuns(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord) []ChartTitleRun {
+	return titleRuns(doc, childOfKind(doc, ax, nsChartML, "title", 0))
+}
+
+func titleRuns(doc *xmlstore.XMLDocument, title *xmlstore.NodeRecord) []ChartTitleRun {
+	if title == nil {
+		return nil
+	}
+	tx := childOfKind(doc, title, nsChartML, "tx", 0)
+	if tx == nil {
+		return nil
+	}
+	rich := childOfKind(doc, tx, nsChartML, "rich", 0)
+	if rich == nil {
+		return nil
+	}
+	p := childOfKind(doc, rich, nsDrawingML, "p", 0)
+	if p == nil {
+		return nil
+	}
+	var runs []ChartTitleRun
+	styled := false
+	for _, cid := range p.Children {
+		rn := doc.Node(cid)
+		if rn.Namespace != nsDrawingML || rn.Local() != "r" {
+			continue
+		}
+		r := ChartTitleRun{Text: NodeText(doc, rn)}
+		rPr := childOfKind(doc, rn, nsDrawingML, "rPr", 0)
+		if rPr != nil {
+			if v, ok := rPr.Attr("", "b"); ok && (v == "1" || v == "true") {
+				r.Bold, styled = true, true
+			}
+			if v, ok := rPr.Attr("", "i"); ok && (v == "1" || v == "true") {
+				r.Italic, styled = true, true
+			}
+			if v, ok := rPr.Attr("", "u"); ok && v != "" && v != "none" {
+				r.Underline, styled = v, true
+			}
+			if v, ok := rPr.Attr("", "strike"); ok && v != "" && v != "noStrike" {
+				r.Strike, styled = v, true
+			}
+			if v, ok := rPr.Attr("", "sz"); ok {
+				if n, err := strconv.Atoi(v); err == nil {
+					r.Size, styled = n/100, true
+				}
+			}
+			if latin := childOfKind(doc, rPr, nsDrawingML, "latin", 0); latin != nil {
+				r.FontFamily, _ = latin.Attr("", "typeface")
+				styled = r.FontFamily != "" || styled
+			}
+			if sf := childOfKind(doc, rPr, nsDrawingML, "solidFill", 0); sf != nil {
+				if srgb := childOfKind(doc, sf, nsDrawingML, "srgbClr", 0); srgb != nil {
+					r.Color, _ = srgb.Attr("", "val")
+					styled = r.Color != "" || styled
+				} else if scheme := childOfKind(doc, sf, nsDrawingML, "schemeClr", 0); scheme != nil {
+					r.SchemeColor, _ = scheme.Attr("", "val")
+					styled = r.SchemeColor != "" || styled
+				}
+			}
+		}
+		runs = append(runs, r)
+	}
+	if len(runs) <= 1 && !styled {
+		return nil
+	}
+	return runs
+}
+
+func axisTitleText(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord) string {
+	text, _, _, _ := parseAxisTitle(doc, ax)
+	return text
+}
+
+func parseAxisTitle(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord) (string, int, string, int) {
+	title := childOfKind(doc, ax, nsChartML, "title", 0)
+	if title == nil {
+		return "", 0, "", 0
+	}
+	text := NodeText(doc, title)
+	tx := childOfKind(doc, title, nsChartML, "tx", 0)
+	rich := childOfKind(doc, tx, nsChartML, "rich", 0)
+	p := childOfKind(doc, rich, nsDrawingML, "p", 0)
+	r := childOfKind(doc, p, nsDrawingML, "r", 0)
+	rPr := childOfKind(doc, r, nsDrawingML, "rPr", 0)
+	if rPr == nil {
+		pPr := childOfKind(doc, p, nsDrawingML, "pPr", 0)
+		rPr = childOfKind(doc, pPr, nsDrawingML, "defRPr", 0)
+	}
+	var size int
+	var family string
+	if rPr != nil {
+		if sz, ok := rPr.Attr("", "sz"); ok {
+			if n, err := strconv.Atoi(sz); err == nil {
+				size = n / 100
+			}
+		}
+		if latin := childOfKind(doc, rPr, nsDrawingML, "latin", 0); latin != nil {
+			family, _ = latin.Attr("", "typeface")
+		}
+	}
+	var rotation int
+	if bodyPr := childOfKind(doc, rich, nsDrawingML, "bodyPr", 0); bodyPr != nil {
+		if rot, ok := bodyPr.Attr("", "rot"); ok {
+			if n, err := strconv.Atoi(rot); err == nil {
+				rotation = n / 60000
+			}
+		}
+	}
+	return text, size, family, rotation
 }
 
 // unreadAxisFieldLocals 是 ParseChartAxes 当前**未**提取、但具有轴语义的子元素

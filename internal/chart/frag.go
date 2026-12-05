@@ -49,6 +49,33 @@ func ValidateChartData(cd ChartData, op string) error {
 	if cd.LegendFontSize < 0 || cd.LegendFontSize > 400 {
 		return &ValidationError{Op: op, Message: "LegendFontSize must be in [0,400]", Sentinel: ErrInvalidArgument}
 	}
+	if cd.LegendFill != nil {
+		f := *cd.LegendFill
+		if !f.NoFill && !validHexColor(f.Color) {
+			return &ValidationError{Op: op, Message: "LegendFill color must be RRGGBB", Sentinel: ErrInvalidArgument}
+		}
+	}
+	if cd.LegendBorder != nil {
+		b := *cd.LegendBorder
+		if b.Width < 0 {
+			return &ValidationError{Op: op, Message: "LegendBorder width must be >= 0", Sentinel: ErrInvalidArgument}
+		}
+		if !b.NoLine && !validHexColor(b.Color) {
+			return &ValidationError{Op: op, Message: "LegendBorder color must be RRGGBB", Sentinel: ErrInvalidArgument}
+		}
+	}
+	if cd.LegendLayout != nil {
+		l := *cd.LegendLayout
+		if l.X < 0 || l.X > 1 || l.Y < 0 || l.Y > 1 || l.Width <= 0 || l.Width > 1 || l.Height <= 0 || l.Height > 1 {
+			return &ValidationError{Op: op, Message: "LegendLayout must be factor 0..1 with positive size", Sentinel: ErrInvalidArgument}
+		}
+	}
+	if err := validateChartTitleRuns(cd.TitleRuns, op); err != nil {
+		return err
+	}
+	if cd.Axes != nil && (cd.Axes.SecondaryValueTitle != "" || cd.Axes.SecondaryCategoryTitle != "") && !cd.SecondaryAxis && !cd.AreaSecondaryAxis && len(cd.SecondaryLineSeries) == 0 && len(cd.SecondaryBarSeries) == 0 {
+		return &ValidationError{Op: op, Message: "SecondaryValueTitle requires secondary axis", Sentinel: ErrInvalidArgument}
+	}
 	for _, i := range cd.LegendHiddenSeries {
 		if i < 0 {
 			return &ValidationError{Op: op, Message: "LegendHiddenSeries index must be >= 0", Sentinel: ErrInvalidArgument}
@@ -127,8 +154,42 @@ func ValidateChartData(cd ChartData, op string) error {
 			}
 		}
 	}
-	if cd.SecondaryAxis && (cd.Type != ChartBar || len(cd.LineSeries) == 0) {
-		return &ValidationError{Op: op, Message: "SecondaryAxis requires bar+line combo", Sentinel: ErrInvalidArgument}
+	if cd.SecondaryAxis && (cd.Type != ChartBar || len(cd.LineSeries) == 0) &&
+		!(cd.Type == ChartLine && len(cd.SecondaryLineSeries) > 0) {
+		return &ValidationError{Op: op, Message: "SecondaryAxis requires bar+line or line+line", Sentinel: ErrInvalidArgument}
+	}
+	if len(cd.SecondaryBarSeries) > 0 {
+		if cd.Type != ChartBar {
+			return &ValidationError{Op: op, Message: "SecondaryBarSeries requires ChartBar primary", Sentinel: ErrInvalidArgument}
+		}
+		if len(cd.LineSeries) > 0 || len(cd.AreaSeries) > 0 {
+			return &ValidationError{Op: op, Message: "SecondaryBarSeries cannot combine with LineSeries/AreaSeries", Sentinel: ErrInvalidArgument}
+		}
+		for i, ser := range cd.SecondaryBarSeries {
+			if len(ser.Values) != len(cd.Categories) {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("secondary bar series %d length mismatch", i), Sentinel: ErrInvalidArgument}
+			}
+			for j, v := range ser.Values {
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					return &ValidationError{Op: op, Message: fmt.Sprintf("secondary bar series %d value %d is not finite", i, j), Sentinel: ErrInvalidArgument}
+				}
+			}
+		}
+	}
+	if len(cd.SecondaryLineSeries) > 0 {
+		if cd.Type != ChartLine {
+			return &ValidationError{Op: op, Message: "SecondaryLineSeries requires ChartLine primary", Sentinel: ErrInvalidArgument}
+		}
+		for i, ser := range cd.SecondaryLineSeries {
+			if len(ser.Values) != len(cd.Categories) {
+				return &ValidationError{Op: op, Message: fmt.Sprintf("secondary line series %d length mismatch", i), Sentinel: ErrInvalidArgument}
+			}
+			for j, v := range ser.Values {
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					return &ValidationError{Op: op, Message: fmt.Sprintf("secondary line series %d value %d is not finite", i, j), Sentinel: ErrInvalidArgument}
+				}
+			}
+		}
 	}
 	if len(cd.LineSeries) > 0 {
 		if cd.Type != ChartBar {
@@ -265,6 +326,51 @@ func ValidateTrendline(t ChartTrendline, op string) error {
 	return nil
 }
 
+func validHexColor(s string) bool {
+	if len(s) != 6 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func validateChartTitleRuns(runs []ChartTitleRun, op string) error {
+	for _, r := range runs {
+		if _, err := xmlstore.EscapeText(r.Text); err != nil {
+			return &ValidationError{Op: op, Message: "Axes title run: " + err.Error(), Sentinel: ErrInvalidArgument}
+		}
+		if r.Size < 0 || r.Size > 400 {
+			return &ValidationError{Op: op, Message: "Axes title run size must be in [0,400]", Sentinel: ErrInvalidArgument}
+		}
+		if r.FontFamily != "" {
+			if _, err := xmlstore.EscapeAttrValue(r.FontFamily, '"'); err != nil {
+				return &ValidationError{Op: op, Message: "Axes title run family: " + err.Error(), Sentinel: ErrInvalidArgument}
+			}
+		}
+		if r.Color != "" && !validHexColor(r.Color) {
+			return &ValidationError{Op: op, Message: "Axes title run color must be RRGGBB", Sentinel: ErrInvalidArgument}
+		}
+		if r.Color != "" && r.SchemeColor != "" {
+			return &ValidationError{Op: op, Message: "Axes title run color and scheme are mutually exclusive", Sentinel: ErrInvalidArgument}
+		}
+		if r.Underline != "" && !strIn(r.Underline, "none", "sng", "dbl", "heavy") {
+			return &ValidationError{Op: op, Message: "Axes title run underline not allowed", Sentinel: ErrInvalidArgument}
+		}
+		if r.Strike != "" && !strIn(r.Strike, "noStrike", "sngStrike", "dblStrike") {
+			return &ValidationError{Op: op, Message: "Axes title run strike not allowed", Sentinel: ErrInvalidArgument}
+		}
+		if r.SchemeColor != "" && !strIn(r.SchemeColor, "bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "phClr") {
+			return &ValidationError{Op: op, Message: "Axes title run scheme color not allowed", Sentinel: ErrInvalidArgument}
+		}
+	}
+	return nil
+}
+
 // ValidateAxisOptions 校验轴扩展。
 func ValidateAxisOptions(a ChartAxisOptions, op string) error {
 	if a.ValueLogBase < 0 || (a.ValueLogBase != 0 && (a.ValueLogBase < 2 || a.ValueLogBase > 32)) {
@@ -282,6 +388,39 @@ func ValidateAxisOptions(a ChartAxisOptions, op string) error {
 	if a.Min.Set && a.Max.Set && a.Min.Value > a.Max.Value {
 		return &ValidationError{
 			Op: op, Message: "Axes Min must be <= Max", Sentinel: ErrInvalidArgument,
+		}
+	}
+	for _, title := range []string{a.CategoryTitle, a.ValueTitle, a.SecondaryValueTitle, a.SecondaryCategoryTitle} {
+		if _, err := xmlstore.EscapeText(title); err != nil {
+			return &ValidationError{
+				Op: op, Message: "Axes title: " + err.Error(), Sentinel: ErrInvalidArgument,
+			}
+		}
+	}
+	for _, runs := range [][]ChartTitleRun{a.CategoryTitleRuns, a.ValueTitleRuns, a.SecondaryValueTitleRuns} {
+		if err := validateChartTitleRuns(runs, op); err != nil {
+			return err
+		}
+	}
+	for _, size := range []int{a.TitleFontSize, a.CategoryTitleFontSize, a.ValueTitleFontSize, a.SecondaryValueTitleFontSize} {
+		if size < 0 || size > 400 {
+			return &ValidationError{
+				Op: op, Message: "Axes title font size must be in [0,400]", Sentinel: ErrInvalidArgument,
+			}
+		}
+	}
+	for _, family := range []string{a.TitleFontFamily, a.CategoryTitleFontFamily, a.ValueTitleFontFamily, a.SecondaryValueTitleFontFamily} {
+		if _, err := xmlstore.EscapeAttrValue(family, '"'); err != nil {
+			return &ValidationError{
+				Op: op, Message: "Axes title font family: " + err.Error(), Sentinel: ErrInvalidArgument,
+			}
+		}
+	}
+	for _, rot := range []int{a.CategoryTitleRotation, a.ValueTitleRotation, a.SecondaryValueTitleRotation, a.SecondaryCategoryTitleRotation} {
+		if rot < -90 || rot > 90 {
+			return &ValidationError{
+				Op: op, Message: "Axes title rotation must be in [-90,90]", Sentinel: ErrInvalidArgument,
+			}
 		}
 	}
 	return nil
@@ -363,7 +502,7 @@ func BuildTrendlineFragment(t ChartTrendline) (string, error) {
 }
 
 // BuildCatOrDateAxFragment 构造类别轴（catAx 或 dateAx）。
-func BuildCatOrDateAxFragment(a ChartAxisOptions, catAxID, valAxID int) string {
+func BuildCatOrDateAxFragment(a ChartAxisOptions, catAxID, valAxID int) (string, error) {
 	tag := "c:catAx"
 	if a.CategoryAsDate {
 		tag = "c:dateAx"
@@ -372,14 +511,24 @@ func BuildCatOrDateAxFragment(a ChartAxisOptions, catAxID, valAxID int) string {
 	if a.Position != "" {
 		axPos = a.Position
 	}
+	size, family := axisTitleStyle(a.TitleFontSize, a.TitleFontFamily, a.CategoryTitleFontSize, a.CategoryTitleFontFamily)
+	title, err := buildAxisTitle(a.CategoryTitle, size, family, a.CategoryTitleRotation, a.CategoryTitleRuns)
+	if err != nil {
+		return "", err
+	}
 	return `<` + tag + `><c:axId val="` + strconv.Itoa(catAxID) + `"/>` +
 		`<c:scaling><c:orientation val="minMax"/></c:scaling>` +
-		`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` +
-		`<c:crossAx val="` + strconv.Itoa(valAxID) + `"/></` + tag + `>`
+		`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + title +
+		`<c:crossAx val="` + strconv.Itoa(valAxID) + `"/></` + tag + `>`, nil
 }
 
-// BuildValAxFragment 构造值轴（valAx）+ logBase/Min/Max 扩展。
-func BuildValAxFragment(a ChartAxisOptions, axID, crossAxID int) string {
+// BuildValAxFragment 构造值轴（valAx）+ logBase/Min/Max + 标题扩展。
+func BuildValAxFragment(a ChartAxisOptions, axID, crossAxID int) (string, error) {
+	size, family := axisTitleStyle(a.TitleFontSize, a.TitleFontFamily, a.ValueTitleFontSize, a.ValueTitleFontFamily)
+	title, err := buildAxisTitle(a.ValueTitle, size, family, a.ValueTitleRotation, a.ValueTitleRuns)
+	if err != nil {
+		return "", err
+	}
 	var frag strings.Builder
 	frag.WriteString(`<c:valAx><c:axId val="` + strconv.Itoa(axID) + `"/>`)
 	frag.WriteString(`<c:scaling>`)
@@ -392,7 +541,7 @@ func BuildValAxFragment(a ChartAxisOptions, axID, crossAxID int) string {
 	if a.Position != "" {
 		axPos = a.Position
 	}
-	frag.WriteString(`<c:delete val="0"/><c:axPos val="` + axPos + `"/>`)
+	frag.WriteString(`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + title)
 	if a.Min.Set {
 		frag.WriteString(`<c:min val="` + ChartNumber(a.Min.Value) + `"/>`)
 	}
@@ -401,5 +550,100 @@ func BuildValAxFragment(a ChartAxisOptions, axID, crossAxID int) string {
 	}
 	frag.WriteString(`<c:crossAx val="` + strconv.Itoa(crossAxID) + `"/>`)
 	frag.WriteString(`</c:valAx>`)
-	return frag.String()
+	return frag.String(), nil
+}
+
+func axisTitleStyle(sharedSize int, sharedFamily string, ownSize int, ownFamily string) (int, string) {
+	size, family := sharedSize, sharedFamily
+	if ownSize > 0 {
+		size = ownSize
+	}
+	if ownFamily != "" {
+		family = ownFamily
+	}
+	return size, family
+}
+
+func buildAxisTitle(text string, fontSize int, fontFamily string, rotation int, runs []ChartTitleRun) (string, error) {
+	if len(runs) == 0 && text == "" {
+		return "", nil
+	}
+	esc, err := xmlstore.EscapeText(text)
+	if err != nil {
+		return "", &ValidationError{
+			Op: "axis title", Message: err.Error(), Sentinel: ErrInvalidArgument,
+		}
+	}
+	if rotation < -90 || rotation > 90 {
+		return "", &ValidationError{
+			Op: "axis title", Message: "rotation must be in [-90,90]", Sentinel: ErrInvalidArgument,
+		}
+	}
+	bodyPr := `<a:bodyPr`
+	if rotation != 0 {
+		bodyPr += ` rot="` + strconv.Itoa(rotation*60000) + `"`
+	}
+	bodyPr += `/>`
+	if len(runs) > 0 {
+		var rs strings.Builder
+		for _, r := range runs {
+			esc, err := xmlstore.EscapeText(r.Text)
+			if err != nil {
+				return "", &ValidationError{Op: "axis title", Message: err.Error(), Sentinel: ErrInvalidArgument}
+			}
+			rs.WriteString(`<a:r><a:rPr lang="en-US"`)
+			if r.Bold {
+				rs.WriteString(` b="1"`)
+			}
+			if r.Italic {
+				rs.WriteString(` i="1"`)
+			}
+			if r.Underline != "" {
+				rs.WriteString(` u="` + r.Underline + `"`)
+			}
+			if r.Strike != "" {
+				rs.WriteString(` strike="` + r.Strike + `"`)
+			}
+			if r.Size > 0 {
+				rs.WriteString(` sz="` + strconv.Itoa(r.Size*100) + `"`)
+			}
+			if r.FontFamily != "" || r.Color != "" || r.SchemeColor != "" {
+				rs.WriteString(`>`)
+				if r.Color != "" {
+					rs.WriteString(`<a:solidFill><a:srgbClr val="` + strings.ToUpper(r.Color) + `"/></a:solidFill>`)
+				} else if r.SchemeColor != "" {
+					rs.WriteString(`<a:solidFill><a:schemeClr val="` + r.SchemeColor + `"/></a:solidFill>`)
+				}
+				if r.FontFamily != "" {
+					face, err := xmlstore.EscapeAttrValue(r.FontFamily, '"')
+					if err != nil {
+						return "", &ValidationError{Op: "axis title", Message: err.Error(), Sentinel: ErrInvalidArgument}
+					}
+					rs.WriteString(`<a:latin typeface="` + face + `"/>`)
+				}
+				rs.WriteString(`</a:rPr>`)
+			} else {
+				rs.WriteString(`/>`)
+			}
+			rs.WriteString(`<a:t>` + esc + `</a:t></a:r>`)
+		}
+		return `<c:title><c:tx><c:rich>` + bodyPr + `<a:lstStyle/><a:p>` + rs.String() + `</a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`, nil
+	}
+	rPr := `<a:rPr lang="en-US"`
+	if fontSize > 0 {
+		rPr += ` sz="` + strconv.Itoa(fontSize*100) + `"`
+	}
+	if fontFamily != "" {
+		face, err := xmlstore.EscapeAttrValue(fontFamily, '"')
+		if err != nil {
+			return "", &ValidationError{
+				Op: "axis title", Message: err.Error(), Sentinel: ErrInvalidArgument,
+			}
+		}
+		rPr += `><a:latin typeface="` + face + `"/></a:rPr>`
+	} else {
+		rPr += `/>`
+	}
+	return `<c:title><c:tx><c:rich>` + bodyPr + `<a:lstStyle/><a:p><a:r>` +
+		rPr + `<a:t>` + esc + `</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`, nil
 }

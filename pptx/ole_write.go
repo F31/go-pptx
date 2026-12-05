@@ -30,6 +30,10 @@ type OLEObjectSpec struct {
 	Preview       MediaSource
 	AltText       string
 	IsDecorative  bool
+	// ShowAsIcon 写 p:oleObj@showAsIcon=1。
+	ShowAsIcon bool
+	// LinkManualUpdate 仅用于链接 OLE；true 时 updateAutomatic=0。
+	LinkManualUpdate bool
 }
 
 // AddOLEObject 在页面追加一个嵌入 OLE 对象（p:graphicFrame + p:oleObj）。
@@ -46,6 +50,9 @@ func (s *Slide) AddOLEObject(ctx context.Context, spec OLEObjectSpec) (*OpaqueSh
 	}
 	if spec.Width <= 0 || spec.Height <= 0 {
 		return nil, &OperationError{Op: op, Message: "width/height must be > 0", Err: ErrInvalidArgument}
+	}
+	if spec.LinkManualUpdate && spec.LinkTarget == "" {
+		return nil, &OperationError{Op: op, Message: "LinkManualUpdate requires LinkTarget", Err: ErrInvalidArgument}
 	}
 	if spec.ProgID == "" || !validProgID(spec.ProgID) {
 		return nil, &OperationError{Op: op, Message: "invalid ProgID", Err: ErrInvalidArgument}
@@ -166,9 +173,17 @@ func buildOLEFragment(id int64, name string, spec OLEObjectSpec, oleRID, imgRID 
 	sb.WriteString(`<p:xfrm><a:off x="` + strconv.FormatInt(spec.X, 10) + `" y="` + strconv.FormatInt(spec.Y, 10) + `"/>`)
 	sb.WriteString(`<a:ext cx="` + w + `" cy="` + h + `"/></p:xfrm>`)
 	sb.WriteString(`<a:graphic><a:graphicData uri="` + oleGraphicURI + `">`)
-	sb.WriteString(`<p:oleObj r:id="` + oleRID + `" name="` + esc + `" progId="` + spec.ProgID + `" imgW="` + w + `" imgH="` + h + `">`)
+	sb.WriteString(`<p:oleObj r:id="` + oleRID + `" name="` + esc + `" progId="` + spec.ProgID + `" imgW="` + w + `" imgH="` + h + `"`)
+	if spec.ShowAsIcon {
+		sb.WriteString(` showAsIcon="1"`)
+	}
+	sb.WriteString(`>`)
 	if spec.LinkTarget != "" {
-		sb.WriteString(`<p:link updateAutomatic="1"/>`)
+		update := "1"
+		if spec.LinkManualUpdate {
+			update = "0"
+		}
+		sb.WriteString(`<p:link updateAutomatic="` + update + `"/>`)
 	} else {
 		sb.WriteString(`<p:embed/>`)
 	}

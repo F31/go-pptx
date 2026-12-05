@@ -7,6 +7,32 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 (`// Stable:` / `// Experimental:` godoc tags). The per-type assignment is maintained in
 `docs/v1.0-freeze-list.md`.
 
+## [2.4.1] - 2026-12-05
+
+v2.4.0 后的样式、双轴与路由补丁；纯追加式 API，既有语义不变。
+
+### Added
+
+- **图例样式**：manualLayout、实线边框/noLine、背景填充/noFill。
+- **轴标题**：类别/值/次值/次类别标题；字号/字体族/旋转；按轴覆盖；富文本 runs（粗体/斜体/下划线/删除线/颜色/主题色）。
+- **主图表标题**：`ChartSpec/ChartData.TitleRuns` 富文本。
+- **双轴系列**：折线图 `SecondaryLineSeries`、柱状图 `SecondaryBarSeries`。
+- **连接符**：`ConnectorSpec.AutoRoute` 创建期自动路由。
+- **形状定位**：`Slide.SetShapePosition` 移动顶层形状并同事务重路由绑定连接符。
+- **OLE**：`ShowAsIcon` / `LinkManualUpdate`。
+
+### Changed
+
+- API 表面更新为 **210 types / 62 Stable sections / 182 Stable methods / 195 exported methods**。
+- ADR 新增 064–080；13 页综合 L3 样本覆盖新增能力。
+- capability 更新连接符 AutoRoute、OLE 图标/链接更新、次轴系列等说明。
+
+### Verification
+
+- `go test ./...`、corpus、race、coverage、vet、gofmt、交叉构建通过。
+- coverage：pptx **82.1%** / internal/chart **90.1%**。
+- PowerPoint 16 / WPS 12 / LibreOffice 24.2：13 页样本打开/重存/PDF 通过。
+
 ## [2.4.0] - 2026-12-04
 
 v2.3 视觉写入：形状填充/线条、页面背景、图片裁剪/SVG、主题/版式写侧与 Batch 媒体/图表。

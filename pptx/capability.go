@@ -452,15 +452,15 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Key: "connector.write", Name: "连接符写入",
 			Stage: "v2.4", TargetTier: "E", WorkPackage: "GRP-01",
 			Status: StatusPartial,
-			Notes:  "AddConnector：line/straightConnector1/bentConnectorN/curvedConnectorN；复用 LineSpec；支持 stCxn/endCxn 端点绑定。",
+			Notes:  "AddConnector：line/straightConnector1/bentConnectorN/curvedConnectorN；复用 LineSpec；支持 stCxn/endCxn 端点绑定与 AutoRoute。",
 			Limits: []string{"不做连接点几何索引推断与自动路由重算。", "不做 freeform 手势编辑。"},
 		},
 		{
 			Key: "ole.embed", Name: "OLE 对象嵌入",
 			Stage: "v2.4", TargetTier: "E", WorkPackage: "OLE-01",
 			Status: StatusPartial,
-			Notes:  "AddOLEObject：p:graphicFrame + p:oleObj + preview pic；Data 或 LinkTarget 二选一。",
-			Limits: []string{"不创建/解析 OLE 负载；只做嵌入/链接与引用。", "不做激活控制与图标文件自定义。"},
+			Notes:  "AddOLEObject：p:graphicFrame + p:oleObj + preview pic；Data 或 LinkTarget 二选一；ShowAsIcon/LinkManualUpdate。",
+			Limits: []string{"不创建/解析 OLE 负载；只做嵌入/链接与引用。", "不做图标文件自定义或激活动作。"},
 		},
 		{
 			Key: "geometry.freeform", Name: "页面坐标 freeform",

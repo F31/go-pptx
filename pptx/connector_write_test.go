@@ -138,3 +138,88 @@ func TestAddConnector_BindingRejectsMissingWithoutResidue(t *testing.T) {
 		t.Fatalf("rejected binding left residue")
 	}
 }
+
+func TestAddConnector_AutoRoute(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	a, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000000, Height: 1000000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 1: %v", err)
+	}
+	b, err := s.AddAutoShape(AutoShapeSpec{X: 3000000, Y: 0, Width: 1000000, Height: 1000000, Geometry: "ellipse"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 2: %v", err)
+	}
+	if _, err := s.AddConnector(ConnectorSpec{
+		AutoRoute: true, StartShapeID: a.ID(), EndShapeID: b.ID(), Geometry: "straightConnector1",
+	}); err != nil {
+		t.Fatalf("AutoRoute: %v", err)
+	}
+	raw, _ := PartBytes(p, PartName(s.PartName()))
+	if !strings.Contains(string(raw), `<a:off x="1000000" y="500000"/>`) ||
+		!strings.Contains(string(raw), `<a:ext cx="2000000" cy="0"/>`) {
+		t.Fatalf("routed xfrm missing: %s", raw)
+	}
+	if _, err := s.AddConnector(ConnectorSpec{
+		AutoRoute: true, StartShapeID: b.ID(), EndShapeID: a.ID(), Geometry: "straightConnector1",
+	}); err != nil {
+		t.Fatalf("AutoRoute reverse: %v", err)
+	}
+	raw, _ = PartBytes(p, PartName(s.PartName()))
+	if strings.Count(string(raw), `flipH="1"`) != 1 || strings.Contains(string(raw), `flipV="1"`) {
+		t.Fatalf("reverse flip missing/wrong: %s", raw)
+	}
+
+	before, _ := PartBytes(p, PartName(s.PartName()))
+	if _, err := s.AddConnector(ConnectorSpec{AutoRoute: true, StartShapeID: a.ID()}); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("missing end err = %v", err)
+	}
+	after, _ := PartBytes(p, PartName(s.PartName()))
+	if string(before) != string(after) {
+		t.Fatal("rejected AutoRoute left residue")
+	}
+}
+
+func TestSetShapePosition_ReroutesConnector(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	a, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000000, Height: 1000000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 1: %v", err)
+	}
+	b, err := s.AddAutoShape(AutoShapeSpec{X: 3000000, Y: 1000000, Width: 1000000, Height: 1000000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 2: %v", err)
+	}
+	conn, err := s.AddConnector(ConnectorSpec{
+		AutoRoute: true, StartShapeID: a.ID(), EndShapeID: b.ID(), Geometry: "straightConnector1",
+	})
+	if err != nil {
+		t.Fatalf("AddConnector: %v", err)
+	}
+	before, err := conn.Bounds()
+	if err != nil {
+		t.Fatalf("connector bounds before: %v", err)
+	}
+	if err := s.SetShapePosition(b.ID(), 3000000, 2000000); err != nil {
+		t.Fatalf("SetShapePosition: %v", err)
+	}
+	box, err := b.Bounds()
+	if err != nil || box.X != 3000000 || box.Y != 2000000 {
+		t.Fatalf("moved bounds = %+v, %v", box, err)
+	}
+	after, err := conn.Bounds()
+	if err != nil {
+		t.Fatalf("connector bounds after: %v", err)
+	}
+	if before == after {
+		t.Fatalf("connector did not reroute: before=%+v after=%+v", before, after)
+	}
+	rev := p.Revision()
+	if err := s.SetShapePosition(9999, 0, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing shape err = %v", err)
+	}
+	if p.Revision() != rev {
+		t.Fatal("missing shape changed revision")
+	}
+}

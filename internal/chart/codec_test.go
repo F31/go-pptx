@@ -411,21 +411,26 @@ func TestFragmentBuilders(t *testing.T) {
 	}
 
 	// 类别轴：默认 catAx + axPos b；CategoryAsDate → dateAx；Position 覆盖。
-	if got := BuildCatOrDateAxFragment(ChartAxisOptions{}, 7, 8); !strings.Contains(got, "<c:catAx>") ||
-		!strings.Contains(got, `<c:axPos val="b"/>`) ||
-		!strings.Contains(got, `<c:axId val="7"/>`) ||
-		!strings.Contains(got, `<c:crossAx val="8"/>`) {
-		t.Errorf("catAx frag = %q", got)
+	catGot, catErr := BuildCatOrDateAxFragment(ChartAxisOptions{}, 7, 8)
+	if catErr != nil || !strings.Contains(catGot, "<c:catAx>") ||
+		!strings.Contains(catGot, `<c:axPos val="b"/>`) ||
+		!strings.Contains(catGot, `<c:axId val="7"/>`) ||
+		!strings.Contains(catGot, `<c:crossAx val="8"/>`) {
+		t.Errorf("catAx frag = %q, %v", catGot, catErr)
 	}
-	if got := BuildCatOrDateAxFragment(ChartAxisOptions{CategoryAsDate: true, Position: "t"}, 7, 8); !strings.Contains(got, "<c:dateAx>") ||
-		!strings.Contains(got, `<c:axPos val="t"/>`) {
-		t.Errorf("dateAx frag = %q", got)
+	dateGot, dateErr := BuildCatOrDateAxFragment(ChartAxisOptions{CategoryAsDate: true, Position: "t"}, 7, 8)
+	if dateErr != nil || !strings.Contains(dateGot, "<c:dateAx>") ||
+		!strings.Contains(dateGot, `<c:axPos val="t"/>`) {
+		t.Errorf("dateAx frag = %q, %v", dateGot, dateErr)
 	}
 
 	// 值轴：logBase 在 orientation 前；Min/Max 按 Set 写入；Position 覆盖。
-	got := BuildValAxFragment(ChartAxisOptions{
+	got, err := BuildValAxFragment(ChartAxisOptions{
 		ValueLogBase: 10, Min: NewOptional(0.0), Max: NewOptional(100.0), Position: "r",
 	}, 7, 8)
+	if err != nil {
+		t.Fatalf("BuildValAxFragment: %v", err)
+	}
 	// ChartNumber 用 strconv 'g',-1（HEAD 历史行为）→ 0.0 输出 "0"、100.0 输出 "100"。
 	if !strings.Contains(got, `<c:logBase val="10"/>`) ||
 		!strings.Contains(got, `<c:min val="0"/>`) ||
@@ -437,9 +442,10 @@ func TestFragmentBuilders(t *testing.T) {
 		t.Errorf("logBase must precede orientation: %q", got)
 	}
 	// 零值 → 不写 logBase/min/max。
-	if got := BuildValAxFragment(ChartAxisOptions{}, 7, 8); strings.Contains(got, "logBase") ||
-		strings.Contains(got, "<c:min ") || strings.Contains(got, "<c:max ") {
-		t.Errorf("zero axes must omit extensions: %q", got)
+	zeroGot, zeroErr := BuildValAxFragment(ChartAxisOptions{}, 7, 8)
+	if zeroErr != nil || strings.Contains(zeroGot, "logBase") ||
+		strings.Contains(zeroGot, "<c:min ") || strings.Contains(zeroGot, "<c:max ") {
+		t.Errorf("zero axes must omit extensions: %q, %v", zeroGot, zeroErr)
 	}
 }
 
@@ -664,7 +670,7 @@ func TestCanonicalComboRejects(t *testing.T) {
 		want bool
 	}{
 		{"valid", `<c:chart><c:plotArea>` + bar + line + axes + `</c:plotArea></c:chart>`, true},
-		{"two-bars", `<c:chart><c:plotArea>` + bar + bar + axes + `</c:plotArea></c:chart>`, false},
+		{"two-bars", `<c:chart><c:plotArea>` + bar + bar + axes + `</c:plotArea></c:chart>`, true},
 		{"bar-line-no-axid", `<c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>` + ser + `<c:axId val="1"/><c:axId val="2"/></c:barChart><c:lineChart><c:grouping val="standard"/>` + ser + `</c:lineChart>` + axes + `</c:plotArea></c:chart>`, false},
 		{"bad-line-child", `<c:chart><c:plotArea>` + bar + `<c:lineChart><c:grouping val="standard"/><c:bad/>` + ser + `<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes + `</c:plotArea></c:chart>`, false},
 	}
@@ -951,5 +957,536 @@ func TestChartLegendFontFamilyRoundTrip(t *testing.T) {
 	got, err := ParseChartSpace(doc, doc.Root())
 	if err != nil || got.LegendFontFamily != "Arial" {
 		t.Fatalf("LegendFontFamily = %q, %v", got.LegendFontFamily, err)
+	}
+}
+
+func TestChartAxisTitleRoundTrip(t *testing.T) {
+	for _, typ := range []ChartType{ChartBar, ChartScatter, ChartBubble} {
+		t.Run(typ.String(), func(t *testing.T) {
+			cd := baseChartData(typ)
+			cd.Axes = &ChartAxisOptions{CategoryTitle: "Q & A", ValueTitle: "Revenue <$>", TitleFontSize: 11, TitleFontFamily: "Arial", ValueTitleRotation: -90}
+			xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+			if err != nil {
+				t.Fatalf("BuildChartSpaceXML: %v", err)
+			}
+			if !strings.Contains(xml, "Q &amp; A") || !strings.Contains(xml, "Revenue &lt;$&gt;") {
+				t.Fatalf("axis titles missing/unescaped: %s", xml)
+			}
+			if !strings.Contains(xml, `sz="1100"`) || !strings.Contains(xml, `<a:latin typeface="Arial"/>`) {
+				t.Fatalf("axis title font missing: %s", xml)
+			}
+			if !strings.Contains(xml, `rot="-5400000"`) {
+				t.Fatalf("axis title rotation missing: %s", xml)
+			}
+			doc, err := xmlstore.Index([]byte(xml))
+			if err != nil {
+				t.Fatalf("Index: %v", err)
+			}
+			if !IsCanonical(doc, doc.Root()) {
+				t.Fatal("axis title chart is not canonical")
+			}
+			got, err := ParseChartSpace(doc, doc.Root())
+			if err != nil || got.Axes == nil {
+				t.Fatalf("ParseChartSpace axes = %+v, %v", got.Axes, err)
+			}
+			if got.Axes.CategoryTitle != "Q & A" || got.Axes.ValueTitle != "Revenue <$>" ||
+				got.Axes.TitleFontSize != 11 || got.Axes.TitleFontFamily != "Arial" ||
+				got.Axes.ValueTitleRotation != -90 {
+				t.Fatalf("axis titles = %+v", got.Axes)
+			}
+		})
+	}
+}
+
+func TestValidateAxisOptionsTitleInvalid(t *testing.T) {
+	if err := ValidateAxisOptions(ChartAxisOptions{CategoryTitle: "bad\x00title"}, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("invalid axis title err = %v", err)
+	}
+	if err := ValidateAxisOptions(ChartAxisOptions{TitleFontSize: 401}, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("invalid title font size err = %v", err)
+	}
+	if err := ValidateAxisOptions(ChartAxisOptions{TitleFontFamily: "bad\x00"}, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("invalid title font family err = %v", err)
+	}
+	if err := ValidateAxisOptions(ChartAxisOptions{ValueTitleRotation: 91}, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("invalid title rotation err = %v", err)
+	}
+	if err := ValidateAxisOptions(ChartAxisOptions{CategoryTitleFontSize: 401}, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("invalid category title size err = %v", err)
+	}
+	if err := ValidateAxisOptions(ChartAxisOptions{ValueTitleFontFamily: "bad\x00"}, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("invalid value title family err = %v", err)
+	}
+}
+
+func TestBuildAxisTitleInvalid(t *testing.T) {
+	bad := ChartAxisOptions{CategoryTitle: "bad\x00", ValueTitle: "bad\x00"}
+	if _, err := BuildCatOrDateAxFragment(bad, 7, 8); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("cat title err = %v", err)
+	}
+	if _, err := BuildValAxFragment(bad, 7, 8); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("val title err = %v", err)
+	}
+}
+
+func TestBuildAxisTitleFontOnlyAndInvalid(t *testing.T) {
+	got, err := BuildValAxFragment(ChartAxisOptions{ValueTitle: "Revenue", TitleFontFamily: "Arial"}, 7, 8)
+	if err != nil || !strings.Contains(got, `<a:latin typeface="Arial"/>`) || strings.Contains(got, `sz="`) {
+		t.Fatalf("font-only title = %q, %v", got, err)
+	}
+	if _, err := BuildValAxFragment(ChartAxisOptions{ValueTitle: "Revenue", TitleFontFamily: "bad\x00"}, 7, 8); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("invalid font family err = %v", err)
+	}
+}
+
+func TestChartLegendLayoutRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.LegendLayout = &ChartLegendLayout{X: 0.65, Y: 0.05, Width: 0.3, Height: 0.2}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, `<c:xMode val="factor"/>`) || !strings.Contains(xml, `<c:x val="0.65"/>`) {
+		t.Fatalf("legend layout missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("legend layout chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.LegendLayout == nil {
+		t.Fatalf("LegendLayout = %+v, %v", got.LegendLayout, err)
+	}
+	if *got.LegendLayout != *cd.LegendLayout {
+		t.Fatalf("LegendLayout = %+v, want %+v", *got.LegendLayout, *cd.LegendLayout)
+	}
+}
+
+func TestValidateChartLegendLayout(t *testing.T) {
+	for _, l := range []ChartLegendLayout{
+		{X: -0.1, Width: 0.2, Height: 0.2},
+		{X: 0, Width: 0, Height: 0.2},
+		{X: 0, Width: 0.2, Height: 1.1},
+	} {
+		cd := baseChartData(ChartBar)
+		cd.LegendLayout = &l
+		if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("layout %+v err = %v", l, err)
+		}
+	}
+}
+
+func TestCanonicalLegendLayoutRejects(t *testing.T) {
+	for _, raw := range []string{
+		`<c:layout xmlns:c="` + nsChartML + `"/>`,
+		`<c:layout xmlns:c="` + nsChartML + `"><c:manualLayout><c:xMode val="edge"/></c:manualLayout></c:layout>`,
+		`<c:layout xmlns:c="` + nsChartML + `"><c:manualLayout><c:x><c:v/></c:x></c:manualLayout></c:layout>`,
+	} {
+		doc, err := xmlstore.Index([]byte(raw))
+		if err != nil {
+			t.Fatalf("Index: %v", err)
+		}
+		if CanonicalLegendLayout(doc, doc.Root()) {
+			t.Fatalf("accepted invalid layout: %s", raw)
+		}
+	}
+}
+
+func TestParseAxisFloatMissing(t *testing.T) {
+	raw := `<c:manualLayout xmlns:c="` + nsChartML + `"><c:y val="0.1"/></c:manualLayout>`
+	doc, err := xmlstore.Index([]byte(raw))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if _, ok := parseAxisFloat(doc, doc.Root(), "x"); ok {
+		t.Fatal("missing x parsed as present")
+	}
+}
+
+func TestChartSecondaryTitleRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.SecondaryAxis = true
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}}
+	cd.Axes = &ChartAxisOptions{
+		ValueTitle: "Primary", SecondaryValueTitle: "Rate",
+		ValueTitleRotation: -90, SecondaryValueTitleRotation: -90,
+	}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, ">Primary<") || !strings.Contains(xml, ">Rate<") {
+		t.Fatalf("secondary title missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("secondary title chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.Axes == nil {
+		t.Fatalf("Axes = %+v, %v", got.Axes, err)
+	}
+	if got.Axes.SecondaryValueTitle != "Rate" || got.Axes.SecondaryValueTitleRotation != -90 {
+		t.Fatalf("secondary title = %+v", got.Axes)
+	}
+}
+
+func TestValidateSecondaryTitleRequiresAxis(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Axes = &ChartAxisOptions{SecondaryValueTitle: "Rate"}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("secondary title without axis err = %v", err)
+	}
+}
+
+func TestChartLegendBorderRoundTrip(t *testing.T) {
+	for _, b := range []*ChartLegendBorder{
+		{Width: 25400, Color: "FF0000"},
+		{NoLine: true},
+	} {
+		cd := baseChartData(ChartBar)
+		cd.LegendBorder = b
+		xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+		if err != nil {
+			t.Fatalf("BuildChartSpaceXML: %v", err)
+		}
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("Index: %v", err)
+		}
+		if !IsCanonical(doc, doc.Root()) {
+			t.Fatalf("legend border chart is not canonical: %s", xml)
+		}
+		got, err := ParseChartSpace(doc, doc.Root())
+		if err != nil || got.LegendBorder == nil {
+			t.Fatalf("LegendBorder = %+v, %v", got.LegendBorder, err)
+		}
+		if got.LegendBorder.NoLine != b.NoLine {
+			t.Fatalf("NoLine = %v, want %v", got.LegendBorder.NoLine, b.NoLine)
+		}
+		if !b.NoLine && (got.LegendBorder.Color != b.Color || got.LegendBorder.Width != b.Width) {
+			t.Fatalf("LegendBorder = %+v, want %+v", got.LegendBorder, b)
+		}
+	}
+}
+
+func TestValidateChartLegendBorderInvalid(t *testing.T) {
+	for _, b := range []*ChartLegendBorder{
+		{Color: "ZZZZZZ"},
+		{Color: "FF00"},
+		{Width: -1, Color: "000000"},
+	} {
+		cd := baseChartData(ChartBar)
+		cd.LegendBorder = b
+		if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("border %+v err = %v", b, err)
+		}
+	}
+}
+
+func TestChartLegendFillRoundTrip(t *testing.T) {
+	cases := []struct {
+		fill   *ChartLegendFill
+		border *ChartLegendBorder
+	}{
+		{fill: &ChartLegendFill{Color: "FFFF00"}},
+		{fill: &ChartLegendFill{NoFill: true}},
+		{fill: &ChartLegendFill{Color: "FFFF00"}, border: &ChartLegendBorder{Width: 25400, Color: "FF0000"}},
+	}
+	for _, c := range cases {
+		cd := baseChartData(ChartBar)
+		cd.LegendFill, cd.LegendBorder = c.fill, c.border
+		xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+		if err != nil {
+			t.Fatalf("BuildChartSpaceXML: %v", err)
+		}
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("Index: %v", err)
+		}
+		if !IsCanonical(doc, doc.Root()) {
+			t.Fatalf("legend fill chart is not canonical: %s", xml)
+		}
+		got, err := ParseChartSpace(doc, doc.Root())
+		if err != nil || got.LegendFill == nil {
+			t.Fatalf("LegendFill = %+v, %v", got.LegendFill, err)
+		}
+		if got.LegendFill.NoFill != c.fill.NoFill || (!c.fill.NoFill && got.LegendFill.Color != c.fill.Color) {
+			t.Fatalf("LegendFill = %+v, want %+v", got.LegendFill, c.fill)
+		}
+		if c.border != nil && (got.LegendBorder == nil || *got.LegendBorder != *c.border) {
+			t.Fatalf("LegendBorder = %+v, want %+v", got.LegendBorder, c.border)
+		}
+	}
+}
+
+func TestValidateChartLegendFillInvalid(t *testing.T) {
+	for _, c := range []string{"", "ZZZZZZ", "FF00"} {
+		cd := baseChartData(ChartBar)
+		cd.LegendFill = &ChartLegendFill{Color: c}
+		if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("fill color %q err = %v", c, err)
+		}
+	}
+}
+
+func TestChartAxisTitlePerAxisStyles(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.SecondaryAxis = true
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}}
+	cd.Axes = &ChartAxisOptions{
+		TitleFontSize: 11, TitleFontFamily: "Arial",
+		CategoryTitle: "Q", CategoryTitleFontSize: 10, CategoryTitleFontFamily: "Times New Roman",
+		ValueTitle: "V", ValueTitleFontSize: 12, ValueTitleFontFamily: "Courier New",
+		SecondaryValueTitle: "S", SecondaryValueTitleFontSize: 9, SecondaryValueTitleFontFamily: "Verdana",
+	}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	for _, want := range []string{`sz="1000"`, `sz="1200"`, `sz="900"`, `typeface="Times New Roman"`, `typeface="Courier New"`, `typeface="Verdana"`} {
+		if !strings.Contains(xml, want) {
+			t.Fatalf("missing %s: %s", want, xml)
+		}
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("per-axis title chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.Axes == nil {
+		t.Fatalf("Axes = %+v, %v", got.Axes, err)
+	}
+	if got.Axes.CategoryTitleFontSize != 10 || got.Axes.CategoryTitleFontFamily != "Times New Roman" ||
+		got.Axes.ValueTitleFontSize != 12 || got.Axes.ValueTitleFontFamily != "Courier New" ||
+		got.Axes.SecondaryValueTitleFontSize != 9 || got.Axes.SecondaryValueTitleFontFamily != "Verdana" {
+		t.Fatalf("per-axis styles = %+v", got.Axes)
+	}
+}
+
+func TestChartAxisTitleRunsRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Axes = &ChartAxisOptions{CategoryTitleRuns: []ChartTitleRun{
+		{Text: "Q", Bold: true, Size: 10, FontFamily: "Arial", Color: "0070C0"},
+		{Text: "1", Underline: "sng", Strike: "sngStrike", SchemeColor: "accent1"},
+	}}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	for _, want := range []string{`b="1"`, `sz="1000"`, `typeface="Arial"`, `srgbClr val="0070C0"`, `u="sng"`, `strike="sngStrike"`, `schemeClr val="accent1"`, `<a:t>Q</a:t>`, `<a:t>1</a:t>`} {
+		if !strings.Contains(xml, want) {
+			t.Fatalf("missing %s: %s", want, xml)
+		}
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("rich axis title chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.Axes == nil {
+		t.Fatalf("Axes = %+v, %v", got.Axes, err)
+	}
+	runs := got.Axes.CategoryTitleRuns
+	if len(runs) != 2 || runs[0].Text != "Q" || !runs[0].Bold || runs[0].Size != 10 ||
+		runs[0].FontFamily != "Arial" || runs[0].Color != "0070C0" || runs[1].Text != "1" ||
+		runs[1].Underline != "sng" || runs[1].Strike != "sngStrike" || runs[1].SchemeColor != "accent1" {
+		t.Fatalf("runs = %+v", runs)
+	}
+}
+
+func TestValidateChartTitleRunsInvalid(t *testing.T) {
+	for _, r := range []ChartTitleRun{
+		{Text: "x", Size: 401},
+		{Text: "x", Color: "ZZZZZZ"},
+		{Text: "bad\x00"},
+		{Text: "x", Underline: "wavy"},
+		{Text: "x", Strike: "bad"},
+		{Text: "x", SchemeColor: "nope"},
+		{Text: "x", Color: "FF0000", SchemeColor: "accent1"},
+	} {
+		a := ChartAxisOptions{ValueTitleRuns: []ChartTitleRun{r}}
+		if err := ValidateAxisOptions(a, "op"); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("run %+v err = %v", r, err)
+		}
+	}
+}
+
+func TestChartLineSecondarySeriesRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartLine)
+	cd.SecondaryLineSeries = []ChartSeries{{Name: "right", Values: []float64{40, 44, 41}}}
+	cd.Axes = &ChartAxisOptions{ValueTitle: "Left", SecondaryValueTitle: "Right", SecondaryValueTitleRotation: -90}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if strings.Count(xml, "<c:lineChart>") != 2 || !strings.Contains(xml, ">Right<") {
+		t.Fatalf("secondary line chart missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("line secondary chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || len(got.SecondaryLineSeries) != 1 || !got.SecondaryAxis {
+		t.Fatalf("SecondaryLineSeries = %+v/%v, %v", got.SecondaryLineSeries, got.SecondaryAxis, err)
+	}
+	if got.SecondaryLineSeries[0].Name != "right" || len(got.SecondaryLineSeries[0].Values) != 3 {
+		t.Fatalf("secondary series = %+v", got.SecondaryLineSeries[0])
+	}
+	if got.Axes == nil || got.Axes.SecondaryValueTitle != "Right" {
+		t.Fatalf("secondary title = %+v", got.Axes)
+	}
+}
+
+func TestValidateSecondaryLineSeries(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.SecondaryLineSeries = []ChartSeries{{Name: "x", Values: []float64{1, 2, 3}}}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("bar secondary line err = %v", err)
+	}
+	cd = baseChartData(ChartLine)
+	cd.SecondaryLineSeries = []ChartSeries{{Name: "x", Values: []float64{1, 2}}}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("length mismatch err = %v", err)
+	}
+	cd = baseChartData(ChartLine)
+	cd.SecondaryLineSeries = []ChartSeries{{Name: "x", Values: []float64{math.NaN(), 2, 3}}}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("nan err = %v", err)
+	}
+}
+
+func TestChartBarSecondarySeriesRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.SecondaryBarSeries = []ChartSeries{{Name: "right", Values: []float64{40, 44, 41}}}
+	cd.Axes = &ChartAxisOptions{ValueTitle: "Left", SecondaryValueTitle: "Right", SecondaryValueTitleRotation: -90}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if strings.Count(xml, "<c:barChart>") != 2 || !strings.Contains(xml, ">Right<") {
+		t.Fatalf("secondary bar chart missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("bar secondary chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || len(got.SecondaryBarSeries) != 1 {
+		t.Fatalf("SecondaryBarSeries = %+v, %v", got.SecondaryBarSeries, err)
+	}
+	if got.SecondaryBarSeries[0].Name != "right" || len(got.SecondaryBarSeries[0].Values) != 3 {
+		t.Fatalf("secondary series = %+v", got.SecondaryBarSeries[0])
+	}
+	if got.Axes == nil || got.Axes.SecondaryValueTitle != "Right" {
+		t.Fatalf("secondary title = %+v", got.Axes)
+	}
+}
+
+func TestValidateSecondaryBarSeries(t *testing.T) {
+	cd := baseChartData(ChartLine)
+	cd.SecondaryBarSeries = []ChartSeries{{Name: "x", Values: []float64{1, 2, 3}}}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("line secondary bar err = %v", err)
+	}
+	cd = baseChartData(ChartBar)
+	cd.SecondaryBarSeries = []ChartSeries{{Name: "x", Values: []float64{1, 2, 3}}}
+	cd.LineSeries = []ChartSeries{{Name: "l", Values: []float64{1, 2, 3}}}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("bar+bar+line err = %v", err)
+	}
+	cd = baseChartData(ChartBar)
+	cd.SecondaryBarSeries = []ChartSeries{{Name: "x", Values: []float64{math.NaN(), 2, 3}}}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("bar secondary nan err = %v", err)
+	}
+}
+
+func TestChartSecondaryCategoryTitleRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.SecondaryBarSeries = []ChartSeries{{Name: "right", Values: []float64{40, 44, 41}}}
+	cd.Axes = &ChartAxisOptions{SecondaryCategoryTitle: "Right Cat", SecondaryCategoryTitleRotation: 0}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, ">Right Cat<") || strings.Count(xml, `<c:delete val="0"/>`) != 4 {
+		t.Fatalf("secondary category title missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("secondary category title chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.Axes == nil || got.Axes.SecondaryCategoryTitle != "Right Cat" {
+		t.Fatalf("Axes = %+v, %v", got.Axes, err)
+	}
+}
+
+func TestValidateSecondaryCategoryTitleRequiresAxis(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Axes = &ChartAxisOptions{SecondaryCategoryTitle: "Right Cat"}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("secondary category title without axis err = %v", err)
+	}
+}
+
+func TestChartTitleRunsRoundTrip(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Title = ""
+	cd.TitleRuns = []ChartTitleRun{
+		{Text: "Rich", Bold: true, Color: "0070C0"},
+		{Text: " Title", Underline: "sng"},
+	}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, `<a:t>Rich</a:t>`) || !strings.Contains(xml, `<a:t> Title</a:t>`) {
+		t.Fatalf("title runs missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("title runs chart is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || len(got.TitleRuns) != 2 {
+		t.Fatalf("TitleRuns = %+v, %v", got.TitleRuns, err)
+	}
+	if got.Title != "Rich Title" || !got.TitleRuns[0].Bold || got.TitleRuns[1].Underline != "sng" {
+		t.Fatalf("title/runs = %q/%+v", got.Title, got.TitleRuns)
+	}
+}
+
+func TestValidateChartTitleDocRunsInvalid(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.TitleRuns = []ChartTitleRun{{Text: "x", Color: "bad"}}
+	if err := ValidateChartData(cd, "op"); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("title run err = %v", err)
 	}
 }

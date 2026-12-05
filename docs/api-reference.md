@@ -8,9 +8,9 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 206 |
+| Exported types | 210 |
 | Top-level functions | 40 |
-| Exported methods | 194 |
+| Exported methods | 195 |
 | Constants | 164 |
 | Package vars & error sentinels | 18 |
 
@@ -303,6 +303,18 @@ Kind: `type`
 
 Kind: `type`
 
+### `ChartLegendBorder`
+
+Kind: `type`
+
+### `ChartLegendFill`
+
+Kind: `type`
+
+### `ChartLegendLayout`
+
+Kind: `type`
+
 ### `ChartSeries`
 
 Kind: `type`
@@ -331,6 +343,10 @@ Kind: struct
 Kind: `type`
 
 > Specification for creating a new chart (size, type, categories, series).
+
+### `ChartTitleRun`
+
+Kind: `type`
 
 ### `ChartTrendType`
 
@@ -1128,6 +1144,7 @@ Kind: struct
 - `func (Slide) RemoveTransition() error`
 - `func (Slide) SetAdvanceAfter(d time.Duration) error`
 - `func (Slide) SetBackground(ctx context.Context, spec BackgroundSpec) error`
+- `func (Slide) SetShapePosition(id ShapeID, x, y EMU) error`
 - `func (Slide) SetSpeakerNotes(text string) error`
 - `func (Slide) SetTransition(spec TransitionSpec) error`
 - `func (Slide) Shapes() ([]Shape, error)`

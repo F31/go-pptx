@@ -164,26 +164,30 @@ func plotChildAllowed(typ ChartType, local string) bool {
 }
 
 func canonicalCombo(doc *xmlstore.XMLDocument, plots []*xmlstore.NodeRecord, axCount map[string]int, plotArea *xmlstore.NodeRecord) bool {
-	var bar *xmlstore.NodeRecord
+	var bars []*xmlstore.NodeRecord
 	var overlays []*xmlstore.NodeRecord
 	for _, p := range plots {
 		switch p.Local() {
 		case "barChart":
-			if bar != nil {
-				return false
-			}
-			bar = p
+			bars = append(bars, p)
 		case "lineChart", "areaChart":
 			overlays = append(overlays, p)
 		default:
 			return false
 		}
 	}
-	if bar == nil || len(overlays) == 0 || len(overlays) > 2 {
+	var all []*xmlstore.NodeRecord
+	switch {
+	case len(bars) == 2 && len(overlays) == 0:
+		all = bars
+	case len(bars) == 1 && len(overlays) >= 1 && len(overlays) <= 2:
+		all = append([]*xmlstore.NodeRecord{bars[0]}, overlays...)
+	case len(bars) == 0 && len(overlays) == 2 && overlays[0].Local() == "lineChart" && overlays[1].Local() == "lineChart":
+		all = overlays
+	default:
 		return false
 	}
 	serCount := 0
-	all := append([]*xmlstore.NodeRecord{bar}, overlays...)
 	for _, p := range all {
 		typ, _ := ChartTypeFromPlot(p.Local())
 		axID := 0
@@ -245,7 +249,10 @@ func CanonicalAxExtensions(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord, a
 		if cn.Namespace != nsChartML {
 			return false
 		}
-		if !strIn(cn.Local(), "axId", "scaling", "delete", "axPos", "crossAx", "min", "max") {
+		if !strIn(cn.Local(), "axId", "scaling", "delete", "axPos", "crossAx", "min", "max", "title") {
+			return false
+		}
+		if cn.Local() == "title" && !CanonicalTitleSubtree(doc, cn) {
 			return false
 		}
 		if cn.Local() == "scaling" {
@@ -290,8 +297,93 @@ func CanonicalLegend(doc *xmlstore.XMLDocument, legend *xmlstore.NodeRecord) boo
 			if !CanonicalLegendTxPr(doc, cn) {
 				return false
 			}
+		case "layout":
+			if !CanonicalLegendLayout(doc, cn) {
+				return false
+			}
+		case "spPr":
+			if !CanonicalLegendSpPr(doc, cn) {
+				return false
+			}
 		default:
 			return false
+		}
+	}
+	return true
+}
+
+func CanonicalLegendSpPr(doc *xmlstore.XMLDocument, spPr *xmlstore.NodeRecord) bool {
+	seenFill, seenLn := false, false
+	for _, cid := range spPr.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsDrawingML {
+			return false
+		}
+		switch cn.Local() {
+		case "noFill":
+			if seenFill || len(cn.Children) != 0 {
+				return false
+			}
+			seenFill = true
+		case "solidFill":
+			if seenFill || !canonicalLegendSolidFill(doc, cn) {
+				return false
+			}
+			seenFill = true
+		case "ln":
+			if seenLn || !canonicalLegendLn(doc, cn) {
+				return false
+			}
+			seenLn = true
+		default:
+			return false
+		}
+	}
+	return seenFill || seenLn
+}
+
+func canonicalLegendSolidFill(doc *xmlstore.XMLDocument, solid *xmlstore.NodeRecord) bool {
+	if len(solid.Children) != 1 {
+		return false
+	}
+	srgb := doc.Node(solid.Children[0])
+	if srgb.Namespace != nsDrawingML || srgb.Local() != "srgbClr" || len(srgb.Children) != 0 {
+		return false
+	}
+	v, _ := srgb.Attr("", "val")
+	return validHexColor(v)
+}
+
+func canonicalLegendLn(doc *xmlstore.XMLDocument, ln *xmlstore.NodeRecord) bool {
+	noFill := childOfKind(doc, ln, nsDrawingML, "noFill", 0)
+	solid := childOfKind(doc, ln, nsDrawingML, "solidFill", 0)
+	if (noFill == nil) == (solid == nil) {
+		return false
+	}
+	if noFill != nil {
+		return len(ln.Children) == 1 && len(noFill.Children) == 0
+	}
+	return len(ln.Children) == 1 && canonicalLegendSolidFill(doc, solid)
+}
+
+func CanonicalLegendLayout(doc *xmlstore.XMLDocument, layout *xmlstore.NodeRecord) bool {
+	ml := childOfKind(doc, layout, nsChartML, "manualLayout", 0)
+	if ml == nil || len(layout.Children) != 1 {
+		return false
+	}
+	for _, cid := range ml.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsChartML || !strIn(cn.Local(), "layoutTarget", "xMode", "yMode", "wMode", "hMode", "x", "y", "w", "h") {
+			return false
+		}
+		if len(cn.Children) != 0 {
+			return false
+		}
+		if strIn(cn.Local(), "xMode", "yMode", "wMode", "hMode") {
+			v, _ := cn.Attr("", "val")
+			if v != "factor" {
+				return false
+			}
 		}
 	}
 	return true
@@ -426,7 +518,7 @@ func CanonicalRichText(doc *xmlstore.XMLDocument, tx *xmlstore.NodeRecord) bool 
 	var walk func(n *xmlstore.NodeRecord) bool
 	walk = func(n *xmlstore.NodeRecord) bool {
 		if n.Namespace != nsDrawingML ||
-			!strIn(n.Local(), "bodyPr", "lstStyle", "p", "pPr", "r", "rPr", "defRPr", "t", "br") {
+			!strIn(n.Local(), "bodyPr", "lstStyle", "p", "pPr", "r", "rPr", "defRPr", "t", "br", "latin", "solidFill", "srgbClr", "schemeClr") {
 			return false
 		}
 		for _, cid := range n.Children {

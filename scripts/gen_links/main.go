@@ -115,10 +115,13 @@ func run(out string) error {
 		return err
 	}
 	if _, err := s1.AddConnector(pptx.ConnectorSpec{
-		X: 4300000, Y: 3400000, Width: 2500000, Height: 0, Geometry: "straightConnector1",
+		AutoRoute: true, Geometry: "straightConnector1",
 		StartShapeID: group.ID(), StartSite: 0, EndShapeID: custom.ID(), EndSite: 0,
 		Line: &pptx.LineSpec{Width: 25400, Fill: &pptx.FillSpec{Kind: pptx.FillSolid, Color: pptx.ColorSpec{RGB: "C00000"}}, TailEnd: &pptx.LineEnd{Type: "triangle", Width: "med", Length: "med"}},
 	}); err != nil {
+		return err
+	}
+	if err := s1.SetShapePosition(custom.ID(), 4300000, 1500000); err != nil {
 		return err
 	}
 	pic, err := s1.AddPicture(context.Background(), pptx.BytesMedia(solidPNG(120, 80, 68, 114, 196), "image/png"), pptx.PictureSpec{
@@ -198,7 +201,7 @@ func run(out string) error {
 		return err
 	}
 	if _, err := s7.AddChart(context.Background(), pptx.ChartSpec{
-		Type: pptx.ChartBubble, Title: "Bubble",
+		Type: pptx.ChartBubble, Title: "Bubble", LegendFontSize: 12, LegendFontFamily: "Arial", LegendBorder: &pptx.ChartLegendBorder{Width: 25400, Color: "FF0000"}, LegendFill: &pptx.ChartLegendFill{Color: "FFFF00"},
 		Series: []pptx.ChartSeries{{Name: "S1", XValues: []float64{1, 2, 3, 4}, Values: []float64{2, 5, 1, 6}, BubbleSizes: []float64{2, 3, 4, 2}}},
 		X:      838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
@@ -209,7 +212,7 @@ func run(out string) error {
 		return err
 	}
 	if _, err := s8.AddChart(context.Background(), pptx.ChartSpec{
-		Type: pptx.ChartBar, Title: "Combo", LegendPosition: "b", LegendHiddenSeries: []int{1}, LegendFontSize: 12, LegendOverlay: true, LegendFontFamily: "Arial",
+		Type: pptx.ChartBar, TitleRuns: []pptx.ChartTitleRun{{Text: "Combo", Bold: true, Color: "C00000"}}, LegendPosition: "b", LegendHiddenSeries: []int{1}, LegendOverlay: true, Axes: &pptx.ChartAxisOptions{CategoryTitleRuns: []pptx.ChartTitleRun{{Text: "Q", Bold: true, Color: "0070C0", Size: 10, FontFamily: "Times New Roman"}, {Text: "uarter", Underline: "sng", SchemeColor: "accent1"}}, ValueTitle: "Revenue", TitleFontSize: 11, TitleFontFamily: "Arial", CategoryTitleFontSize: 10, CategoryTitleFontFamily: "Times New Roman", ValueTitleFontSize: 12, ValueTitleFontFamily: "Courier New", ValueTitleRotation: -90}, LegendLayout: &pptx.ChartLegendLayout{X: 0.65, Y: 0.05, Width: 0.3, Height: 0.2},
 		Categories: []string{"A", "B", "C"},
 		Series:     []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}}},
 		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}},
@@ -228,6 +231,7 @@ func run(out string) error {
 		Series:        []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}}},
 		LineSeries:    []pptx.ChartSeries{{Name: "line", Values: []float64{40, 44, 41}}},
 		SecondaryAxis: true,
+		Axes:          &pptx.ChartAxisOptions{ValueTitle: "Amount", SecondaryValueTitle: "Rate", ValueTitleRotation: -90, SecondaryValueTitleRotation: -90, ValueTitleFontSize: 12, ValueTitleFontFamily: "Courier New", SecondaryValueTitleFontSize: 9, SecondaryValueTitleFontFamily: "Verdana", SecondaryCategoryTitle: "Right Cat"},
 		X:             838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
 		return err
@@ -255,6 +259,34 @@ func run(out string) error {
 		AreaSeries:        []pptx.ChartSeries{{Name: "area", Values: []float64{40, 44, 41}}},
 		AreaSecondaryAxis: true,
 		X:                 838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s12, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s12.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartLine, Title: "Line Secondary",
+		Categories:          []string{"A", "B", "C"},
+		Series:              []pptx.ChartSeries{{Name: "left", Values: []float64{3, 5, 2}}},
+		SecondaryLineSeries: []pptx.ChartSeries{{Name: "right", Values: []float64{40, 44, 41}}},
+		Axes:                &pptx.ChartAxisOptions{ValueTitle: "Left", SecondaryValueTitle: "Right", SecondaryValueTitleRotation: -90},
+		X:                   838860, Y: 457200, Width: 5000000, Height: 3500000,
+	}); err != nil {
+		return err
+	}
+	s13, err := p.AddSlide(layouts[0])
+	if err != nil {
+		return err
+	}
+	if _, err := s13.AddChart(context.Background(), pptx.ChartSpec{
+		Type: pptx.ChartBar, Title: "Bar Secondary",
+		Categories:         []string{"A", "B", "C"},
+		Series:             []pptx.ChartSeries{{Name: "left", Values: []float64{3, 5, 2}}},
+		SecondaryBarSeries: []pptx.ChartSeries{{Name: "right", Values: []float64{40, 44, 41}}},
+		Axes:               &pptx.ChartAxisOptions{ValueTitle: "Left", SecondaryValueTitle: "Right", SecondaryValueTitleRotation: -90},
+		X:                  838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
 		return err
 	}
