@@ -9,6 +9,10 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-05
+
+v2.4.1 后的几何、表格、连接符与形状效果增量；纯追加式 API。
+
 ### Added
 
 - **`FreeformSpec.LeastSquares`**：打开点序列分段三次贝塞尔最小二乘拟合。
@@ -17,6 +21,8 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 - **表格内置样式引用**：`TableSpec.StyleID` 写 `a:tblPr/a:tableStyleId`。
 - **连接符站点锚定**：`ConnectorSpec.UseSites` 支持 rect/roundRect/ellipse。
 - **形状效果写入**：`ShadowSpec` / `GlowSpec` / `SoftEdgeSpec` / `ReflectionSpec` / `InnerShadowSpec` / `FillOverlaySpec` / `BlurSpec` 及 `Set*/Clear*`。
+
+[2.4.2]: docs/RELEASE-NOTES-v2.4.2.md
 
 ## [2.4.1] - 2026-12-05
 
