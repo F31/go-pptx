@@ -9,8 +9,8 @@
 | Item | Count |
 |---|---|
 | Exported types | 221 |
-| Top-level functions | 42 |
-| Exported methods | 195 |
+| Top-level functions | 44 |
+| Exported methods | 196 |
 | Constants | 164 |
 | Package vars & error sentinels | 18 |
 
@@ -1295,6 +1295,7 @@ Kind: struct
 - `func (TableShape) Cell(row, col int) (*Cell, error)`
 - `func (TableShape) ColumnCount() (int, error)`
 - `func (TableShape) ColumnWidth(col int) (EMU, error)`
+- `func (TableShape) EffectiveCellStyles() ([][]EffectiveCellStyle, [][][]Diagnostic, error)`
 - `func (TableShape) Kind() ShapeKind`
 - `func (TableShape) Merge(r CellRange, opts ...MergeOption) error`
 - `func (TableShape) RowCount() (int, error)`
@@ -1504,6 +1505,8 @@ Kind: struct
 - `func BoolPtr(b bool) *bool`
 - `func BooleanCustomProperty(v bool) CustomPropertyValue`
 - `func BytesMedia(data []byte, contentType string) MediaSource`
+- `func ChartDataFromSpec(spec ChartSpec) ChartData`
+- `func ChartSpecFromData(data ChartData, x, y, width, height int64) ChartSpec`
 - `func DateTimeCustomProperty(v time.Time) CustomPropertyValue`
 - `func DefaultBudget() Budget`
 - `func EMUFromInches(v float64) (EMU, error)`

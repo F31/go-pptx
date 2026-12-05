@@ -287,3 +287,27 @@ func TestAddTable_RejectsInvalidStyleID(t *testing.T) {
 		t.Fatal("invalid style id left residue")
 	}
 }
+
+func TestTableEffectiveCellStylesBatch(t *testing.T) {
+	p := tableDeck(t, tableFrame("4", "", []string{"1000", "1000"}, tableRow("500", tableCell("", "A")+tableCell("", "B"))), "")
+	defer p.Close()
+	tb := firstTable(t, p)
+	batch, diags, err := tb.EffectiveCellStyles()
+	if err != nil || len(batch) != 1 || len(batch[0]) != 2 || len(diags) != 1 {
+		t.Fatalf("batch = %+v diags=%+v err=%v", batch, diags, err)
+	}
+	for c := 0; c < 2; c++ {
+		cell, err := tb.Cell(0, c)
+		if err != nil {
+			t.Fatalf("Cell: %v", err)
+		}
+		want, _, err := cell.EffectiveCellStyle()
+		if err != nil {
+			t.Fatalf("EffectiveCellStyle: %v", err)
+		}
+		if batch[0][c].StyleID != want.StyleID || batch[0][c].Borders.Left.Value.Width != want.Borders.Left.Value.Width ||
+			batch[0][c].Borders.Left.Value.Color.RGB != want.Borders.Left.Value.Color.RGB {
+			t.Fatalf("cell %d batch=%+v want=%+v", c, batch[0][c], want)
+		}
+	}
+}

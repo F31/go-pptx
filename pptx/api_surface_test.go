@@ -53,7 +53,7 @@ const (
 	//   不在任何维度内，见 loadAPISurface 的注释说明。
 	wantStableSymbols        = 96  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + Durability 2 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
 	wantExperimentalSections = 0   // 带 "// Experimental:" 段的顶层声明数（D-5 全部升 Stable，ADR-023）
-	wantStableMethods        = 182 // Stable type 上的导出方法数（131 + PartName 3 + Slide.AddTable + DETER/UNIT 4 + GridBorders 2 + v2.2 Batch 5 + Presentation.AddSlideWithPlaceholders/SlideSize 2 + Slide.NewBatch 1）
+	wantStableMethods        = 183 // Stable type 上的导出方法数（131 + PartName 3 + Slide.AddTable + DETER/UNIT 4 + GridBorders 2 + v2.2 Batch 5 + Presentation.AddSlideWithPlaceholders/SlideSize 2 + Slide.NewBatch 1）
 	// ↑ 131 → 134：PartName 别名升 Stable 后，其在 internal/opc 上声明的三个导出
 	//   方法（String/Valid/EntryName）经 addAliasMethods 计入 Stable 方法面——它们
 	//   正是外部读取 Part 字段后需要的辅助能力，纳入冻结属预期。
@@ -172,7 +172,7 @@ var goldenStableMethods = []string{
 	"Slide.RemoveTransition", "Slide.SetAdvanceAfter", "Slide.SetBackground", "Slide.SetSpeakerNotes",
 	"Slide.SetTransition", "Slide.Shapes", "Slide.SpeakerNotes", "Slide.SpeakerNotesText",
 	"Slide.TimingTreeRaw", "Slide.Transition", "Slide.UpsertNarration", "TableShape.Cell",
-	"TableShape.ColumnCount", "TableShape.ColumnWidth", "TableShape.Kind", "TableShape.Merge",
+	"TableShape.ColumnCount", "TableShape.ColumnWidth", "TableShape.EffectiveCellStyles", "TableShape.Kind", "TableShape.Merge",
 	"TableShape.RowCount", "TableShape.RowHeight", "TableShape.SetColumnWidth", "TableShape.SetRowHeight",
 	"TableShape.StyleFlags", "TableShape.StyleID", "TableShape.Unmerge", "TextFrame.AddParagraph",
 	"TextFrame.BodyProps", "TextFrame.Paragraphs", "TextFrame.ReplaceText", "TextFrame.SetBodyProps",

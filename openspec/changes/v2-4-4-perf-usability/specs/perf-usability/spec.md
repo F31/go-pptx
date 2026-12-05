@@ -13,3 +13,18 @@
 #### Scenario: Missing part
 - **WHEN** PartBytesErr is called for a missing Part
 - **THEN** error wraps ErrNotFound
+
+
+### Requirement: Chart conversion helpers
+`ChartDataFromSpec` / `ChartSpecFromData` SHALL 互转图表数据模型并复制切片。
+
+#### Scenario: Round trip
+- **WHEN** a ChartSpec is converted to ChartData and back
+- **THEN** data fields are preserved
+
+### Requirement: Batch table styles
+`TableShape.EffectiveCellStyles` SHALL 返回整表样式矩阵，并复用样式库/环境/网格。
+
+#### Scenario: Batch matches per-cell
+- **WHEN** a table has multiple cells
+- **THEN** batch styles match Cell.EffectiveCellStyle

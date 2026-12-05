@@ -90,11 +90,11 @@ _ = rep // BindReport{...}
 
 | 类别 | 能力 |
 |---|---|
-| **视觉写入** | `SetFill` / `SetLine` / `SetBackground` / `PictureSpec.Crop` / `AddPictureWithSVG` / `Theme().SetFonts/SetColors` / `MasterRef.AddLayout` / `Batch.AddPicture/AddChart` |
+| **视觉写入** | `SetFill` / `SetLine` / `SetBackground` / 形状效果（`SetShadow` / `SetGlow` / `SetSoftEdge` / `SetReflection` / `SetInnerShadow` / `SetFillOverlay` / `SetBlur`）/ `PictureSpec.Crop` / `AddPictureWithSVG` / `Theme().SetFonts/SetColors` / `MasterRef.AddLayout` / `Batch.AddPicture/AddChart` |
 | **创建** | `New()` 内置 4 个标准版式；`AddSlide` / `AddSlideWithPlaceholders` / `NewBatch` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddTable` / `AddAudio` / `AddVideo`；`WithSlideSize`；`MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
 | **文本编辑** | 段落 / Run 对象模型；跨 Run 字面替换（3 种格式策略，字素簇保护，br/字段/链接边界安全）；字体/颜色/字号 patch 与 Reset；文本框属性与 slidenum/datetime 字段 |
 | **图片/媒体** | PNG/JPEG 嵌入与 4 种 Fit 模式（拉伸/Contain/Cover/原尺寸）；媒体内容哈希去重；MP3/WAV/MP4/WebM 纯 Go 探测（时长、签名、容器品牌）；音频播放树与计时计划 |
-| **图表/表格** | 柱/折/饼三类图表 + 内嵌工作簿生成；趋势线/误差线/数据标签/轴扩展；富文本表格、单元格合并、表格样式解析与优先级矩阵 |
+| **图表/表格** | 柱/折/饼/面积/雷达/散点/气泡/3D 图表与内嵌工作簿；组合图、系列标签/样式/标记、轴网格线/数字格式；富文本表格、合并、对角线、样式 ID 与批量样式解析 |
 | **模板绑定** | 内联 `{{path}}`、条件段落、表格行循环、图表数据绑定；plan 阶段纯读校验 + 单事务原子提交，**失败零残留** |
 | **只读审计** | 只读 IR（schemaVersion 化 JSON）、语义 `Diff`、`Validate`、`Capability` 六维能力 manifest |
 | **保真机制** | SpanPatch 精确字节补丁、未知子树/扩展原样保留、revision 并发防护、原子落盘与失败恢复 |

@@ -125,3 +125,58 @@ func (c *Cell) EffectiveCellStyle() (EffectiveCellStyle, []Diagnostic, error) {
 	out, diags := style.ResolveEffectiveCellStyle(doc, tc, c.row, c.col, ctx)
 	return out, diags, nil
 }
+
+// EffectiveCellStyles 批量解析整张表的有效样式：tableStyles.xml、样式环境、
+// 逻辑网格与表格开关只加载一次，避免逐 Cell.EffectiveCellStyle 重复解析。
+// 返回 [行][列] 的样式与诊断；空/缺失格位保留零值。
+func (t *TableShape) EffectiveCellStyles() ([][]EffectiveCellStyle, [][][]Diagnostic, error) {
+	doc, tbl, err := t.locateTbl()
+	if err != nil {
+		return nil, nil, Annotate(err, "TableShape.EffectiveCellStyles")
+	}
+	env, err := t.p.styleEnv(t.part)
+	if err != nil {
+		return nil, nil, Annotate(err, "TableShape.EffectiveCellStyles")
+	}
+	grid, err := tablepkg.BuildGrid(doc, tbl)
+	if err != nil {
+		return nil, nil, Annotate(err, "TableShape.EffectiveCellStyles")
+	}
+	var styleDoc *xmlstore.XMLDocument
+	if sdoc, _, err := t.p.tblStyleLstDoc(); err == nil {
+		styleDoc = sdoc
+	}
+	flags := TableStyleFlags{}
+	if pr := style.TablePrNode(doc, tbl); pr != nil {
+		flags.FirstRow = style.ParseToggle(pr.Attr("", "firstRow"))
+		flags.BandRow = style.ParseToggle(pr.Attr("", "bandRow"))
+		flags.LastRow = style.ParseToggle(pr.Attr("", "lastRow"))
+		flags.FirstCol = style.ParseToggle(pr.Attr("", "firstCol"))
+		flags.BandCol = style.ParseToggle(pr.Attr("", "bandCol"))
+		flags.LastCol = style.ParseToggle(pr.Attr("", "lastCol"))
+	}
+	geom := func(*xmlstore.XMLDocument, *xmlstore.NodeRecord) (int, int, TableStyleFlags) {
+		return grid.Rows(), grid.Cols, flags
+	}
+	ctx := style.CellStyleCtx{
+		Env:      env,
+		Docs:     t.p.styleDocs(),
+		StyleDoc: styleDoc,
+		Part:     string(t.part),
+		Geom:     geom,
+	}
+	out := make([][]EffectiveCellStyle, grid.Rows())
+	diags := make([][][]Diagnostic, grid.Rows())
+	for r := 0; r < grid.Rows(); r++ {
+		out[r] = make([]EffectiveCellStyle, grid.Cols)
+		diags[r] = make([][]Diagnostic, grid.Cols)
+		for c := 0; c < grid.Cols; c++ {
+			slot := grid.At(r, c)
+			if slot == nil {
+				continue
+			}
+			out[r][c], diags[r][c] = style.ResolveEffectiveCellStyle(doc, slot.TC, r, c, ctx)
+		}
+	}
+	return out, diags, nil
+}

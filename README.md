@@ -90,14 +90,14 @@ _ = rep // BindReport{...}
 
 | Category | Capabilities |
 |---|---|
-| **Visual Write** | `SetFill` / `SetLine` / `SetBackground` / `PictureSpec.Crop` / `AddPictureWithSVG` / `Theme().SetFonts/SetColors` / `MasterRef.AddLayout` / `Batch.AddPicture/AddChart` |
+| **Visual Write** | `SetFill` / `SetLine` / `SetBackground` / shape effects (`SetShadow` / `SetGlow` / `SetSoftEdge` / `SetReflection` / `SetInnerShadow` / `SetFillOverlay` / `SetBlur`) / `PictureSpec.Crop` / `AddPictureWithSVG` / `Theme().SetFonts/SetColors` / `MasterRef.AddLayout` / `Batch.AddPicture/AddChart` |
 | **Create** | `New()` with 4 standard layouts; `AddSlide` / `AddSlideWithPlaceholders` / `NewBatch` / `AddTextBox` / `AddAutoShape` / `AddPicture` / `AddChart` / `AddTable` / `AddAudio` / `AddVideo`; `WithSlideSize`; `MoveSlide` / `RemoveSlide` / `MoveShape` / `RemoveShape` |
 | **Text Editing** | Paragraph / Run object model; cross-run literal replacement (3 format strategies, grapheme cluster protection, br/field/link boundary safe); font/color/size patch and reset; text box properties and slidenum/datetime fields |
 | **Images & Media** | PNG/JPEG embedding with 4 fit modes (stretch/Contain/Cover/original); content-hash dedup; MP3/WAV/MP4/WebM pure-Go probing (duration, signature, container brand); audio playback tree and timing plan |
-| **Charts & Tables** | Bar/Line/Pie charts with embedded workbook generation; trendlines/error bars/data labels/axis extensions; rich text tables, cell merging, table style parsing and priority matrix |
+| **Charts & Tables** | Bar/Line/Pie/Area/Radar/Scatter/Bubble/3D charts with embedded workbooks; combos, series labels/styles/markers, axis gridlines/number formats; rich text tables, merging, diagonal borders, style IDs and batch style resolution |
 | **Template Binding** | Inline `{{path}}`, conditional paragraphs, table row loops, chart data binding; plan-phase read-only validation + single-transaction atomic commit, **zero residue on failure** |
 | **Read-only Audit** | Read-only IR (schema-versioned JSON), semantic `Diff`, `Validate`, `Capability` six-dimension manifest |
-| **Byte Preservation** | SpanPatch precise byte patching, unknown subtree/extension preservation, revision concurrency protection, atomic save with failure recovery |
+| **Byte Preservation** | SpanPatch precise byte patching, unknown subtree/extension preservation, revision concurrency protection, atomic save with failure recovery, raw media pass-through and actual read budgets |
 | **Browser / WASM** | WASM build target + offline static inspection page (files never leave the device, no internet, no CDN) |
 
 ---

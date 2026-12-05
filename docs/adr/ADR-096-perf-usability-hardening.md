@@ -10,6 +10,8 @@
 2. **组合形状路径栈**：`walkGroup` 改为段栈，只在生成 `NodePath` 时拼一次，消除深层组合 O(depth²) 分配。
 3. **图表解析单次遍历**：先收集 plotArea 图表组，再按主图类型分派 overlay，避免对 plotArea 反复扫描。
 4. **`PartBytesErr`**：新增返回 `error` 的 Part 读取桥，区分 ErrNotFound / ErrInvalidArgument / ErrClosed / 预算或 IO 错误；`PartBytes` 保持兼容。
+5. **`ChartDataFromSpec` / `ChartSpecFromData`**：ChartSpec/ChartData 互转，减少双模型切换成本；切片复制，嵌套指针共享。
+6. **`TableShape.EffectiveCellStyles`**：批量解析整表有效样式，样式库/环境/网格只加载一次。
 
 ## 后果
 

@@ -96,3 +96,25 @@ func ExamplePartBytesErr() {
 	// Output:
 	// true true
 }
+
+// ExampleChartAreaLine 展示面积图叠加折线与系列样式/标记/标签。
+func ExampleChartSpec_areaLine() {
+	p, err := pptx.New()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer p.Close()
+	layouts, _ := p.Layouts()
+	s, _ := p.AddSlide(layouts[0])
+	_, err = s.AddChart(context.Background(), pptx.ChartSpec{
+		Type:       pptx.ChartArea,
+		Categories: []string{"A", "B", "C"},
+		Series:     []pptx.ChartSeries{{Name: "area", Values: []float64{3, 5, 2}, Style: &pptx.ChartSeriesStyle{Fill: pptx.ChartColor{Scheme: "accent1"}}}},
+		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, Marker: &pptx.ChartMarker{Symbol: "diamond", Size: 8}}},
+		X:          914400, Y: 914400, Width: 5000000, Height: 3000000,
+	})
+	fmt.Println(err == nil)
+	// Output:
+	// true
+}

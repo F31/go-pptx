@@ -12,6 +12,8 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 ### Added
 
 - **`PartBytesErr`**：返回 Part 原始字节及可分类错误。
+- **`ChartDataFromSpec` / `ChartSpecFromData`**：图表双模型互转。
+- **`TableShape.EffectiveCellStyles`**：批量解析整表有效样式。
 
 ### Changed
 

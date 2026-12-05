@@ -614,3 +614,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - raw data descriptor 直通、组合路径栈、图表单次遍历、`PartBytesErr`。
 - 决策见 `docs/adr/ADR-096-perf-usability-hardening.md`。
+
+
+## Update 2026-12-05: v2.4.4 Chart Conversion + Table Batch Styles
+
+- `ChartDataFromSpec` / `ChartSpecFromData`。
+- `TableShape.EffectiveCellStyles` 批量样式解析。
