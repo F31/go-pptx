@@ -1855,3 +1855,92 @@ func TestCanonicalSeriesSpPrDirect(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildParseSeriesMarker(t *testing.T) {
+	cd := baseChartData(ChartLine)
+	cd.Series[0].Marker = &ChartMarker{Symbol: "diamond", Size: 9, Fill: ChartColor{RGB: "FF0000"}, Line: ChartColor{Scheme: "accent2"}, LineWidth: 12700}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if !strings.Contains(xml, `<c:marker><c:symbol val="diamond"/><c:size val="9"/><c:spPr>`) {
+		t.Fatalf("marker XML = %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("marker is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	m := got.Series[0].Marker
+	if m == nil || m.Symbol != "diamond" || m.Size != 9 || m.Fill.RGB != "FF0000" || m.Line.Scheme != "accent2" || m.LineWidth != 12700 {
+		t.Fatalf("marker = %+v", m)
+	}
+}
+
+func TestValidateSeriesMarker(t *testing.T) {
+	base := baseChartData(ChartLine)
+	for _, m := range []*ChartMarker{
+		{Symbol: "nope"},
+		{Size: 1},
+		{Size: 73},
+		{LineWidth: -1},
+		{Fill: ChartColor{RGB: "BAD"}},
+		{Line: ChartColor{Scheme: "nope"}},
+	} {
+		cd := base
+		cd.Series[0].Marker = m
+		if err := ValidateChartData(cd, "test"); err == nil {
+			t.Fatalf("expected marker rejection: %+v", m)
+		}
+	}
+	cd := base
+	cd.Series[0].Marker = &ChartMarker{Symbol: "none"}
+	if err := ValidateChartData(cd, "test"); err != nil {
+		t.Fatalf("marker none: %v", err)
+	}
+}
+
+func TestChartMarkerBranches(t *testing.T) {
+	frag, err := chartMarkerXML(ChartMarker{})
+	if err != nil || frag != `<c:marker><c:symbol val="circle"/></c:marker>` {
+		t.Fatalf("empty marker = %q, %v", frag, err)
+	}
+	frag, err = chartMarkerXML(ChartMarker{Symbol: "none", Size: 2, LineWidth: 12700})
+	if err != nil || !strings.Contains(frag, `<c:symbol val="none"/>`) || !strings.Contains(frag, `<c:size val="2"/>`) {
+		t.Fatalf("sized marker = %q, %v", frag, err)
+	}
+}
+
+func TestCanonicalSeriesMarkerDirect(t *testing.T) {
+	cases := []struct {
+		frag string
+		want bool
+	}{
+		{`<c:marker><c:symbol val="circle"/></c:marker>`, true},
+		{`<c:marker><c:size val="8"/></c:marker>`, true},
+		{`<c:marker><c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></c:spPr></c:marker>`, true},
+		{`<c:marker/>`, false},
+		{`<c:marker><c:symbol val="nope"/></c:marker>`, false},
+		{`<c:marker><c:size val="1"/></c:marker>`, false},
+		{`<c:marker><c:size val="73"/></c:marker>`, false},
+		{`<c:marker><c:symbol val="circle"/><c:symbol val="square"/></c:marker>`, false},
+		{`<c:marker><c:spPr/></c:marker>`, false},
+		{`<c:marker><c:nope/></c:marker>`, false},
+	}
+	for _, tc := range cases {
+		xml := strings.Replace(tc.frag, "<c:marker>", `<c:marker xmlns:c="`+nsChartML+`" xmlns:a="`+nsDrawingML+`">`, 1)
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("index: %v", err)
+		}
+		if got := canonicalSeriesMarker(doc, doc.Root()); got != tc.want {
+			t.Errorf("canonicalSeriesMarker(%s) = %v, want %v", tc.frag, got, tc.want)
+		}
+	}
+}

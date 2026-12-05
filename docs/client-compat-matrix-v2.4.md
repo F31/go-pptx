@@ -38,6 +38,7 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - area+line combo chart on slide 3
 - bar/line/area/secondary-bar series-level labels on combo slides
 - series solid fill/line colors on combo slide
+- line/scatter series markers on combo and scatter slides
 - note: fillOverlay color must be wrapped in solidFill or PowerPoint rejects the file
 - note: PowerPoint/WPS keep a:blur@rad but drop grow="1" on resave
 - guide formula eval (unit/golden check)

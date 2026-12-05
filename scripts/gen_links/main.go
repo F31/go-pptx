@@ -217,7 +217,7 @@ func run(out string) error {
 		Type: pptx.ChartArea, Title: "Area + Line",
 		Categories: []string{"A", "B", "C"},
 		Series:     []pptx.ChartSeries{{Name: "area", Values: []float64{3, 5, 2}}},
-		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}, Style: &pptx.ChartSeriesStyle{Line: pptx.ChartColor{Scheme: "accent2"}, LineWidth: 25400}}},
+		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}, Style: &pptx.ChartSeriesStyle{Line: pptx.ChartColor{Scheme: "accent2"}, LineWidth: 25400}, Marker: &pptx.ChartMarker{Symbol: "diamond", Size: 9, Fill: pptx.ChartColor{Scheme: "accent2"}}}},
 		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
 		return err
@@ -252,7 +252,7 @@ func run(out string) error {
 	}
 	if _, err := s6.AddChart(context.Background(), pptx.ChartSpec{
 		Type: pptx.ChartScatter, Title: "Scatter",
-		Series: []pptx.ChartSeries{{Name: "S1", XValues: []float64{1, 2, 3, 4}, Values: []float64{2, 5, 1, 6}}},
+		Series: []pptx.ChartSeries{{Name: "S1", XValues: []float64{1, 2, 3, 4}, Values: []float64{2, 5, 1, 6}, Marker: &pptx.ChartMarker{Symbol: "circle", Size: 8, Fill: pptx.ChartColor{RGB: "FF0000"}}}},
 		X:      838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
 		return err
@@ -276,7 +276,7 @@ func run(out string) error {
 		Type: pptx.ChartBar, TitleRuns: []pptx.ChartTitleRun{{Text: "Combo", Bold: true, Color: "C00000"}}, LegendPosition: "b", LegendHiddenSeries: []int{1}, LegendOverlay: true, Axes: &pptx.ChartAxisOptions{CategoryTitleRuns: []pptx.ChartTitleRun{{Text: "Q", Bold: true, Color: "0070C0", Size: 10, FontFamily: "Times New Roman"}, {Text: "uarter", Underline: "sng", SchemeColor: "accent1"}}, ValueTitle: "Revenue", TitleFontSize: 11, TitleFontFamily: "Arial", CategoryTitleFontSize: 10, CategoryTitleFontFamily: "Times New Roman", ValueTitleFontSize: 12, ValueTitleFontFamily: "Courier New", ValueTitleRotation: -90}, LegendLayout: &pptx.ChartLegendLayout{X: 0.65, Y: 0.05, Width: 0.3, Height: 0.2},
 		Categories: []string{"A", "B", "C"},
 		Series:     []pptx.ChartSeries{{Name: "bars", Values: []float64{3, 5, 2}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}, Style: &pptx.ChartSeriesStyle{Fill: pptx.ChartColor{RGB: "C00000"}, Line: pptx.ChartColor{RGB: "7F0000"}, LineWidth: 12700}}},
-		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}, Style: &pptx.ChartSeriesStyle{Line: pptx.ChartColor{Scheme: "accent2"}, LineWidth: 25400}}},
+		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}, DataLabel: &pptx.ChartDataLabel{Show: true, Position: "ctr"}, Style: &pptx.ChartSeriesStyle{Line: pptx.ChartColor{Scheme: "accent2"}, LineWidth: 25400}, Marker: &pptx.ChartMarker{Symbol: "diamond", Size: 9, Fill: pptx.ChartColor{Scheme: "accent2"}}}},
 		AreaSeries: []pptx.ChartSeries{{Name: "area", Values: []float64{2, 3, 1}, DataLabel: &pptx.ChartDataLabel{Show: true}, Style: &pptx.ChartSeriesStyle{Fill: pptx.ChartColor{Scheme: "accent3"}}}},
 		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {

@@ -1,6 +1,8 @@
 package chart
 
 import (
+	"strconv"
+
 	"github.com/F31/go-pptx/v2/internal/xmlstore"
 )
 
@@ -443,6 +445,9 @@ func CanonicalSer(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, typ Chart
 			return false
 		}
 		ok := strIn(cn.Local(), "idx", "order", "tx", "spPr", "cat", "val", "dLbls", "trendline", "errBars")
+		if (typ == ChartLine || typ == ChartScatter || typ == ChartBubble) && cn.Local() == "marker" {
+			ok = true
+		}
 		if typ == ChartLine && cn.Local() == "smooth" {
 			ok = true
 		}
@@ -462,6 +467,9 @@ func CanonicalSer(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord, typ Chart
 			return false
 		}
 		if cn.Local() == "spPr" && !canonicalSeriesSpPr(doc, cn) {
+			return false
+		}
+		if cn.Local() == "marker" && !canonicalSeriesMarker(doc, cn) {
 			return false
 		}
 	}
@@ -521,6 +529,45 @@ func canonicalChartLn(doc *xmlstore.XMLDocument, ln *xmlstore.NodeRecord) bool {
 		return false
 	}
 	return canonicalChartSolidFill(doc, solid)
+}
+
+func canonicalSeriesMarker(doc *xmlstore.XMLDocument, m *xmlstore.NodeRecord) bool {
+	seenSymbol, seenSize, seenSp := false, false, false
+	for _, cid := range m.Children {
+		cn := doc.Node(cid)
+		if cn.Namespace != nsChartML {
+			return false
+		}
+		switch cn.Local() {
+		case "symbol":
+			if seenSymbol {
+				return false
+			}
+			v, _ := cn.Attr("", "val")
+			if !markerSymbols[v] {
+				return false
+			}
+			seenSymbol = true
+		case "size":
+			if seenSize {
+				return false
+			}
+			v, _ := cn.Attr("", "val")
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 2 || n > 72 {
+				return false
+			}
+			seenSize = true
+		case "spPr":
+			if seenSp || !canonicalSeriesSpPr(doc, cn) {
+				return false
+			}
+			seenSp = true
+		default:
+			return false
+		}
+	}
+	return seenSymbol || seenSize || seenSp
 }
 
 // CanonicalTrendline 校验 trendline 子元素白名单。

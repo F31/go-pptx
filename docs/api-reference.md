@@ -8,7 +8,7 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 219 |
+| Exported types | 220 |
 | Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
@@ -326,6 +326,12 @@ Kind: `type`
 ### `ChartLegendLayout`
 
 Kind: `type`
+
+### `ChartMarker`
+
+Kind: `type`
+
+**Stability:** Stable
 
 ### `ChartSeries`
 

@@ -29,6 +29,9 @@ type ChartDataLabel = chartinternal.ChartDataLabel
 // Stable: ChartColor 是图表内纯色（RGB 或主题色二选一）。
 type ChartColor = chartinternal.ChartColor
 
+// Stable: ChartMarker 描述系列标记。
+type ChartMarker = chartinternal.ChartMarker
+
 // Stable: ChartSeriesStyle 描述系列级纯色填充/线条。
 type ChartSeriesStyle = chartinternal.ChartSeriesStyle
 

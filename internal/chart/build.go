@@ -72,6 +72,13 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 				}
 				sb.WriteString(frag)
 			}
+			if ser.Marker != nil {
+				frag, err := chartMarkerXML(*ser.Marker)
+				if err != nil {
+					return annotateChart(err, "series "+strconv.Itoa(i)+".Marker")
+				}
+				sb.WriteString(frag)
+			}
 			if ser.DataLabel != nil && ser.DataLabel.Show {
 				frag, err := BuildChartDataLabelFragment(*ser.DataLabel)
 				if err != nil {

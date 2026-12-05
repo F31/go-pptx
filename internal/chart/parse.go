@@ -160,6 +160,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 		if st := parseSeriesStyle(doc, cn); st != nil {
 			cs.Style = st
 		}
+		if mk := parseSeriesMarker(doc, cn); mk != nil {
+			cs.Marker = mk
+		}
 		cd.Series = append(cd.Series, cs)
 	}
 	if cd.Type == ChartLine {
@@ -186,6 +189,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if st := parseSeriesStyle(doc, sn); st != nil {
 					cs.Style = st
+				}
+				if mk := parseSeriesMarker(doc, sn); mk != nil {
+					cs.Marker = mk
 				}
 				cd.SecondaryLineSeries = append(cd.SecondaryLineSeries, cs)
 			}
@@ -215,6 +221,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				if st := parseSeriesStyle(doc, sn); st != nil {
 					cs.Style = st
 				}
+				if mk := parseSeriesMarker(doc, sn); mk != nil {
+					cs.Marker = mk
+				}
 				cd.SecondaryBarSeries = append(cd.SecondaryBarSeries, cs)
 			}
 		}
@@ -242,6 +251,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if st := parseSeriesStyle(doc, sn); st != nil {
 					cs.Style = st
+				}
+				if mk := parseSeriesMarker(doc, sn); mk != nil {
+					cs.Marker = mk
 				}
 				cd.LineSeries = append(cd.LineSeries, cs)
 			}
@@ -275,6 +287,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				if st := parseSeriesStyle(doc, sn); st != nil {
 					cs.Style = st
 				}
+				if mk := parseSeriesMarker(doc, sn); mk != nil {
+					cs.Marker = mk
+				}
 				cd.LineSeries = append(cd.LineSeries, cs)
 			}
 		}
@@ -302,6 +317,9 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 				}
 				if st := parseSeriesStyle(doc, sn); st != nil {
 					cs.Style = st
+				}
+				if mk := parseSeriesMarker(doc, sn); mk != nil {
+					cs.Marker = mk
 				}
 				cd.AreaSeries = append(cd.AreaSeries, cs)
 			}
@@ -419,6 +437,39 @@ func firstAxID(doc *xmlstore.XMLDocument, plot *xmlstore.NodeRecord) string {
 		}
 	}
 	return ""
+}
+
+func parseSeriesMarker(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord) *ChartMarker {
+	mn := childOfKind(doc, ser, nsChartML, "marker", 0)
+	if mn == nil {
+		return nil
+	}
+	m := &ChartMarker{}
+	if sn := childOfKind(doc, mn, nsChartML, "symbol", 0); sn != nil {
+		m.Symbol, _ = sn.Attr("", "val")
+	}
+	if sz := childOfKind(doc, mn, nsChartML, "size", 0); sz != nil {
+		if v, ok := sz.Attr("", "val"); ok {
+			m.Size, _ = strconv.Atoi(v)
+		}
+	}
+	if sp := childOfKind(doc, mn, nsChartML, "spPr", 0); sp != nil {
+		if sf := childOfKind(doc, sp, nsDrawingML, "solidFill", 0); sf != nil {
+			m.Fill = parseChartColor(doc, sf)
+		}
+		if ln := childOfKind(doc, sp, nsDrawingML, "ln", 0); ln != nil {
+			if v, ok := ln.Attr("", "w"); ok {
+				m.LineWidth, _ = strconv.ParseInt(v, 10, 64)
+			}
+			if sf := childOfKind(doc, ln, nsDrawingML, "solidFill", 0); sf != nil {
+				m.Line = parseChartColor(doc, sf)
+			}
+		}
+	}
+	if m.Symbol == "" && m.Size == 0 && m.Fill.RGB == "" && m.Fill.Scheme == "" && m.Line.RGB == "" && m.Line.Scheme == "" && m.LineWidth == 0 {
+		return nil
+	}
+	return m
 }
 
 func parseSeriesStyle(doc *xmlstore.XMLDocument, ser *xmlstore.NodeRecord) *ChartSeriesStyle {

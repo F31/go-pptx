@@ -1394,3 +1394,30 @@ func TestChartAddChart_SeriesStyle(t *testing.T) {
 		t.Fatalf("bad style err = %v", err)
 	}
 }
+
+func TestChartAddChart_SeriesMarker(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartLine
+	spec.Series[0].Marker = &ChartMarker{Symbol: "circle", Size: 8, Fill: ChartColor{Scheme: "accent1"}, Line: ChartColor{RGB: "FF0000"}}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart marker: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if !strings.Contains(raw, `<c:marker><c:symbol val="circle"/><c:size val="8"/><c:spPr>`) {
+		t.Fatalf("marker missing: %s", raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Series[0].Marker == nil || data.Series[0].Marker.Symbol != "circle" || data.Series[0].Marker.Size != 8 {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+	bad := chartSpecFixture()
+	bad.Type = ChartLine
+	bad.Series[0].Marker = &ChartMarker{Symbol: "bad"}
+	if _, err := s.AddChart(context.Background(), bad); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("bad marker err = %v", err)
+	}
+}

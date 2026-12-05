@@ -159,12 +159,25 @@ type ChartSeries struct {
 	DataLabel *ChartDataLabel
 	// Style：可选系列级纯色填充/线条（c:spPr）。
 	Style *ChartSeriesStyle
+	// Marker：可选折线/散点/气泡系列标记（c:marker）。
+	Marker *ChartMarker
 }
 
 // Stable: ChartColor 是图表内纯色（RGB 或主题色二选一）。
 type ChartColor struct {
 	RGB    string
 	Scheme string
+}
+
+// Stable: ChartMarker 描述系列标记（symbol/size/纯色填充/线条）。
+type ChartMarker struct {
+	// Symbol 为空时默认 circle；支持 circle/square/diamond/triangle/x/star/dot/plus/dash/none/auto。
+	Symbol string
+	// Size 为标记大小（2..72）；0 表示省略。
+	Size      int
+	Fill      ChartColor
+	Line      ChartColor
+	LineWidth int64
 }
 
 // Stable: ChartSeriesStyle 描述系列级 c:spPr 的纯色填充/线条。

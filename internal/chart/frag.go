@@ -259,6 +259,18 @@ func ValidateChartData(cd ChartData, op string) error {
 			}
 		}
 	}
+	for i, ser := range cd.Series {
+		if err := validateSeriesMarker(ser.Marker, op, i); err != nil {
+			return err
+		}
+	}
+	for _, group := range [][]ChartSeries{cd.LineSeries, cd.AreaSeries, cd.SecondaryLineSeries, cd.SecondaryBarSeries} {
+		for i, ser := range group {
+			if err := validateSeriesMarker(ser.Marker, op, i); err != nil {
+				return err
+			}
+		}
+	}
 	checkLabel := func(ser ChartSeries, i int, kind string, allowed map[string]bool) error {
 		if ser.DataLabel == nil {
 			return nil
@@ -321,6 +333,30 @@ func annotateChart(inner error, ctx string) error {
 		}
 	}
 	return fmt.Errorf("%s: %w", ctx, inner)
+}
+
+var markerSymbols = map[string]bool{
+	"": true, "circle": true, "square": true, "diamond": true, "triangle": true,
+	"x": true, "star": true, "dot": true, "plus": true, "dash": true, "none": true, "auto": true,
+}
+
+func validateSeriesMarker(m *ChartMarker, op string, i int) error {
+	if m == nil {
+		return nil
+	}
+	if !markerSymbols[m.Symbol] {
+		return &ValidationError{Op: op, Message: fmt.Sprintf("series %d Marker symbol not allowed", i), Sentinel: ErrInvalidArgument}
+	}
+	if m.Size != 0 && (m.Size < 2 || m.Size > 72) {
+		return &ValidationError{Op: op, Message: fmt.Sprintf("series %d Marker size must be 0 or 2..72", i), Sentinel: ErrInvalidArgument}
+	}
+	if m.LineWidth < 0 {
+		return &ValidationError{Op: op, Message: fmt.Sprintf("series %d Marker line width must be >= 0", i), Sentinel: ErrInvalidArgument}
+	}
+	if err := validateChartColor(m.Fill, op, i, "Marker.Fill"); err != nil {
+		return err
+	}
+	return validateChartColor(m.Line, op, i, "Marker.Line")
 }
 
 func validateSeriesStyle(st *ChartSeriesStyle, op string, i int) error {
@@ -527,6 +563,25 @@ func ValidateAxisOptions(a ChartAxisOptions, op string) error {
 }
 
 // ---------- Fragment builders (CHART-02) ----------
+
+func chartMarkerXML(m ChartMarker) (string, error) {
+	symbol := m.Symbol
+	if symbol == "" {
+		symbol = "circle"
+	}
+	var b strings.Builder
+	b.WriteString(`<c:marker><c:symbol val="` + symbol + `"/>`)
+	if m.Size > 0 {
+		b.WriteString(`<c:size val="` + strconv.Itoa(m.Size) + `"/>`)
+	}
+	sp, err := chartSeriesStyleXML(ChartSeriesStyle{Fill: m.Fill, Line: m.Line, LineWidth: m.LineWidth})
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(sp)
+	b.WriteString(`</c:marker>`)
+	return b.String(), nil
+}
 
 func chartSeriesStyleXML(st ChartSeriesStyle) (string, error) {
 	if st.Fill.RGB == "" && st.Fill.Scheme == "" && st.Line.RGB == "" && st.Line.Scheme == "" && st.LineWidth == 0 {
