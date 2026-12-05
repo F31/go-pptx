@@ -371,3 +371,31 @@ func TestIndexEntryNamesCopyAndInvalidLookups(t *testing.T) {
 		t.Fatalf("OpenPart invalid err = %v, want ErrMalformedPackage", err)
 	}
 }
+
+func TestOpenPartGlobalActualBudget(t *testing.T) {
+	a := strings.Repeat("a", 1024)
+	b := strings.Repeat("b", 1024)
+	data := zipBytes(t, map[string]string{"a": a, "b": b})
+	ix, err := scanBytes(t, data, Budget{MaxTotalBytes: 2100})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		rc, err := ix.OpenPart("/a")
+		if err != nil {
+			t.Fatalf("open a: %v", err)
+		}
+		if _, err := io.ReadAll(rc); err != nil {
+			t.Fatalf("read a: %v", err)
+		}
+		_ = rc.Close()
+	}
+	rc, err := ix.OpenPart("/b")
+	if err != nil {
+		t.Fatalf("open b: %v", err)
+	}
+	defer rc.Close()
+	if _, err := io.ReadAll(rc); !errors.Is(err, ErrLimitExceeded) {
+		t.Fatalf("global read err = %v, want ErrLimitExceeded", err)
+	}
+}

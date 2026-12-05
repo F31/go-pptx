@@ -12,7 +12,8 @@ type Budget struct {
 	MaxXMLBytes int64
 	// MaxMediaBytes 限制单个非 XML Part（媒体等）解压后的上限。
 	MaxMediaBytes int64
-	// MaxTotalBytes 限制全部条目声明的解压大小总和（总解压 1 GiB 初值）。
+	// MaxTotalBytes 同时限制全部条目声明的解压大小总和与实际累计读取量
+	// （总解压 1 GiB 初值）；实际读取按 Index 生命周期累计。
 	MaxTotalBytes int64
 	//
 	// 深度限制不在这里：XML 嵌套深度由解析侧统一承担——自研扫描器

@@ -7,6 +7,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"sync/atomic"
 )
 
 // 本包错误（internal）。公共入口 Open/Save 在边界上映射为根包稳定错误码
@@ -22,10 +23,11 @@ var (
 // Part 内容按需惰性读取（方案 §13：不能只信 ZIP 元数据，读取时按实际
 // 字节计数）。索引不持有文件句柄，调用方负责 ReaderAt 生命周期。
 type Index struct {
-	budget  Budget
-	byEntry map[string]*zip.File // key: 小写化条目名
-	names   []string             // 非目录条目名（原始顺序）
-	total   uint64               // 全部条目声明解压大小之和
+	budget    Budget
+	byEntry   map[string]*zip.File // key: 小写化条目名
+	names     []string             // 非目录条目名（原始顺序）
+	total     uint64               // 全部条目声明解压大小之和
+	readTotal atomic.Int64         // 实际解压读取累计字节
 }
 
 // Scan 从 ReaderAt 建立包索引。
@@ -159,7 +161,7 @@ func (ix *Index) openPart(name PartName, limit int64) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrMalformedPackage, err)
 	}
-	return &countedReadCloser{r: rc, limit: limit, name: f.Name}, nil
+	return &countedReadCloser{r: rc, limit: limit, name: f.Name, total: &ix.readTotal, totalLimit: ix.budget.MaxTotalBytes}, nil
 }
 
 func (ix *Index) openFile(f *zip.File) (io.ReadCloser, error) {
@@ -168,9 +170,11 @@ func (ix *Index) openFile(f *zip.File) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("%w: %v", ErrMalformedPackage, err)
 	}
 	return &countedReadCloser{
-		r:     rc,
-		limit: ix.budget.partLimit(f.Name),
-		name:  f.Name,
+		r:          rc,
+		limit:      ix.budget.partLimit(f.Name),
+		name:       f.Name,
+		total:      &ix.readTotal,
+		totalLimit: ix.budget.MaxTotalBytes,
 	}, nil
 }
 
@@ -180,10 +184,12 @@ func (ix *Index) openFile(f *zip.File) (io.ReadCloser, error) {
 // 数据，调用方应丢弃本次读取结果）。与 io.LimitReader 的静默截断不同，
 // 超限必须以错误暴露，不允许悄悄截断恶意输入。
 type countedReadCloser struct {
-	r     io.ReadCloser
-	used  int64
-	limit int64
-	name  string
+	r          io.ReadCloser
+	used       int64
+	limit      int64
+	name       string
+	total      *atomic.Int64
+	totalLimit int64
 }
 
 func (c *countedReadCloser) Read(p []byte) (int, error) {
@@ -192,6 +198,12 @@ func (c *countedReadCloser) Read(p []byte) (int, error) {
 	if c.used > c.limit {
 		return n, fmt.Errorf("%w: part %q exceeded %d bytes (read %d)",
 			ErrLimitExceeded, c.name, c.limit, c.used)
+	}
+	if c.total != nil && c.totalLimit > 0 {
+		if got := c.total.Add(int64(n)); got > c.totalLimit {
+			return n, fmt.Errorf("%w: actual read %d bytes exceeds limit %d",
+				ErrLimitExceeded, got, c.totalLimit)
+		}
 	}
 	return n, err
 }

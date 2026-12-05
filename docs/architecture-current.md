@@ -602,3 +602,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartAxisOptions` 支持值轴/类别轴/次值轴 `numFmt`。
 - 决策见 `docs/adr/ADR-094-chart-axis-number-format.md`。
+
+
+## Update 2026-12-05: v2.4.4 OPC Actual Read Budget
+
+- `Budget.MaxTotalBytes` 增加实际累计读取约束。
+- 决策见 `docs/adr/ADR-095-opc-actual-read-budget.md`。

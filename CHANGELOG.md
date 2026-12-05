@@ -9,6 +9,10 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 
 ## [Unreleased]
 
+### Security
+
+- **OPC 实际累计读取预算**：`Budget.MaxTotalBytes` 同时约束实际解压读取量。
+
 ## [2.4.3] - 2026-12-05
 
 v2.4.2 后的图表组合、系列标签/样式/标记、轴网格线与数字格式增量；纯追加式 API。
