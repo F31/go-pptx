@@ -16,3 +16,5 @@
 - [x] 3.1 CHANGELOG/API doc
 - [x] 3.2 build/vet/gofmt/full test/race/coverage
 - [x] 3.3 无视觉变化，沿用 v2.4.3 客户端金样
+- [x] 3.4 记录 Context 约定
+- [x] 3.5 记录原地保存/保存统计暂缓
