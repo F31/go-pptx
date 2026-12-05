@@ -685,11 +685,15 @@ func mapOCError(err error) error {
 func mapXMLError(err error) error { return err }
 
 // planReport 从保存计划构造报告。
-func planReport(rev uint64, plan *opc.SavePlan, deterministic bool) SaveReport {
+func planReport(rev uint64, plan *opc.SavePlan, deterministic bool, stats opc.WriteStats) SaveReport {
 	r := SaveReport{
 		Revision:      rev,
 		Deterministic: deterministic,
 		ChangedParts:  make([]string, 0, len(plan.ChangedParts)),
+		RawParts:      stats.RawParts,
+		StreamedParts: stats.StreamedParts,
+		PatchedParts:  stats.PatchedParts,
+		NewParts:      stats.NewParts,
 	}
 	for _, name := range plan.ChangedParts {
 		r.ChangedParts = append(r.ChangedParts, string(name))

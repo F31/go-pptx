@@ -28,6 +28,14 @@ type SaveReport struct {
 	ChangedParts []string
 	// Diagnostics 是保存计划的非阻断诊断（按稳定顺序排列）。
 	Diagnostics []Diagnostic
+	// RawParts 是未变 Part 走 raw 直通的数量。
+	RawParts int
+	// StreamedParts 是未变 Part 退回流式复制的数量。
+	StreamedParts int
+	// PatchedParts 是写出补丁 Part 的数量。
+	PatchedParts int
+	// NewParts 是写出新增 Part 的数量。
+	NewParts int
 }
 
 // Close 释放资源。Open 打开的文件在此关闭；此后任何方法返回 ErrClosed。
@@ -102,13 +110,13 @@ func (p *Presentation) Save(ctx context.Context, path string, opts ...SaveOption
 	if p.rev != rev { // 计划期间的变更检测（§18）
 		return SaveReport{}, Annotate(ErrConcurrentModification, "Presentation.Save")
 	}
-	err = plan.SaveToFile(p.pk, path,
+	stats, err := plan.SaveToFileWithStats(p.pk, path,
 		opc.WithOverwrite(o.overwrite), opc.WithDurability(o.durability),
 		opc.WithDeterministic(det))
 	if err != nil {
 		return SaveReport{}, Annotate(mapOCError(err), "Presentation.Save")
 	}
-	return planReport(rev, plan, det != nil), nil
+	return planReport(rev, plan, det != nil, stats), nil
 }
 
 // Write 将当前文档写入 w。已写入的字节无法回滚；I/O 失败时错误明确
@@ -146,12 +154,13 @@ func (p *Presentation) Write(ctx context.Context, w io.Writer, opts ...SaveOptio
 	if p.rev != rev {
 		return SaveReport{}, Annotate(ErrConcurrentModification, "Presentation.Write")
 	}
-	if err := plan.Write(p.pk, w, opc.WithWriteDeterministic(det)); err != nil {
+	stats, err := plan.WriteWithStats(p.pk, w, opc.WithWriteDeterministic(det))
+	if err != nil {
 		return SaveReport{}, &OperationError{
 			Op:      "Presentation.Write",
 			Message: "write failed; output may be incomplete and cannot be rolled back",
 			Err:     mapOCError(err),
 		}
 	}
-	return planReport(rev, plan, det != nil), nil
+	return planReport(rev, plan, det != nil, stats), nil
 }

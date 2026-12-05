@@ -259,23 +259,41 @@ func crossCheck(pk *Package, cs *ChangeSet) error {
 	return nil
 }
 
+// WriteStats 汇总一次保存写入的条目路径分布。
+type WriteStats struct {
+	RawParts      int // CopyOriginal 走 raw 直通
+	StreamedParts int // CopyOriginal 退回流式复制
+	PatchedParts  int // EmitPatched
+	NewParts      int // EmitNew
+}
+
 // Write 执行保存计划：把输出条目写入 ZIP（未变 Part 从源包读取复制）。
 //
 // B1 语义：CopyOriginal 条目写入的是源包解压内容，逐字节一致；输出条目
 // 按 Part 名排序（确定性）。写入完成后输出仍可通过 Load 重新装配。
 func (plan *SavePlan) Write(pk *Package, w io.Writer, opts ...WriteOption) error {
+	_, err := plan.WriteWithStats(pk, w, opts...)
+	return err
+}
+
+// WriteWithStats 与 Write 相同，并返回本次写入的 raw/流式/补丁/新增计数。
+func (plan *SavePlan) WriteWithStats(pk *Package, w io.Writer, opts ...WriteOption) (WriteStats, error) {
 	o := WriteOptions{}
 	for _, fn := range opts {
 		fn(&o)
 	}
 	if err := o.Deterministic.validate(); err != nil {
-		return err
+		return WriteStats{}, err
 	}
-	return plan.write(pk, w, o)
+	var stats WriteStats
+	if err := plan.write(pk, w, o, &stats); err != nil {
+		return stats, err
+	}
+	return stats, nil
 }
 
 // write 是 Write/SaveToFile 的共同实现；调用方已完成选项校验。
-func (plan *SavePlan) write(pk *Package, w io.Writer, o WriteOptions) error {
+func (plan *SavePlan) write(pk *Package, w io.Writer, o WriteOptions, stats *WriteStats) error {
 	zw := zip.NewWriter(w)
 	// 整轮写入复用同一个复制缓冲（首次遇到 CopyOriginal 时才分配）：
 	// 避免每个未变 Part 各分配 32 KiB 的固定开销（详见 copyPart 注释）。
@@ -290,6 +308,13 @@ func (plan *SavePlan) write(pk *Package, w io.Writer, o WriteOptions) error {
 		}
 		switch e.Action {
 		case EmitPatched, EmitNew:
+			if stats != nil {
+				if e.Action == EmitPatched {
+					stats.PatchedParts++
+				} else {
+					stats.NewParts++
+				}
+			}
 			f, err := createEntry(zw, entry, o.Deterministic)
 			if err != nil {
 				return fmt.Errorf("create entry %s: %w", e.Name, err)
@@ -313,6 +338,9 @@ func (plan *SavePlan) write(pk *Package, w io.Writer, o WriteOptions) error {
 			if raw, err := plan.tryRawCopyOriginal(pk, zw, e.Name, o.Deterministic); err != nil {
 				return err
 			} else if !raw {
+				if stats != nil {
+					stats.StreamedParts++
+				}
 				f, err := createEntry(zw, entry, o.Deterministic)
 				if err != nil {
 					return fmt.Errorf("create entry %s: %w", e.Name, err)
@@ -323,6 +351,8 @@ func (plan *SavePlan) write(pk *Package, w io.Writer, o WriteOptions) error {
 				if err := copyPart(pk, f, e.Name, copyBuf); err != nil {
 					return err
 				}
+			} else if stats != nil {
+				stats.RawParts++
 			}
 		default:
 			return fmt.Errorf("%w: unknown action %q for %s", ErrPlanInvalid, e.Action, e.Name)

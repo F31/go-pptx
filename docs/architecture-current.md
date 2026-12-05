@@ -620,3 +620,8 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartDataFromSpec` / `ChartSpecFromData`。
 - `TableShape.EffectiveCellStyles` 批量样式解析。
+
+
+## Update 2026-12-05: v2.4.4 Save Write Stats
+
+- `SaveReport` 增加 raw/streamed/patched/new 计数。

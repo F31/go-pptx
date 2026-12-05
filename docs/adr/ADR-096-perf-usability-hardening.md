@@ -14,12 +14,11 @@
 6. **`TableShape.EffectiveCellStyles`**：批量解析整表有效样式，样式库/环境/网格只加载一次。
 7. **Context 约定**：可能触及媒体/工作簿/多步骤写入的入口保留 `context.Context`；纯内存形状/属性操作保持无 ctx，避免为一致性引入大规模签名破坏。
 8. **原地保存**：继续拒绝源文件原位保存；源文件仍被惰性读取，安全替换需要额外的临时包/回滚设计，留待后续版本。
-9. **保存计划统计**：raw 命中率/回退原因暂不进入 `SaveReport`，避免为一次性诊断改变 `SavePlan.Write` 契约；后续以独立 `WriteReport` 设计推进。
+9. **保存计划统计**：`SaveReport` 增加 `RawParts` / `StreamedParts` / `PatchedParts` / `NewParts`；`SavePlan.WriteWithStats` 与 `SaveToFileWithStats` 提供底层计数，`Write`/`SaveToFile` 保持兼容。
 
 ## 非目标/暂缓
 
 - 原地保存（需新的回滚与源句柄生命周期设计）。
-- 保存计划 raw/回退统计（需独立 WriteReport 契约）。
 - 为纯内存操作统一增加 ctx（大规模破坏性签名变更）。
 
 ## 后果

@@ -87,6 +87,17 @@ const tempPattern = ".go-pptx-save-*.tmp"
 // 提交前失败：删除临时文件，旧目标不变；清理失败以 errors.Join 附加，
 // 不掩盖主错误也不误报目标已提交。
 func (plan *SavePlan) SaveToFile(pk *Package, path string, opts ...SaveOption) error {
+	return plan.saveToFile(pk, path, nil, opts...)
+}
+
+// SaveToFileWithStats 与 SaveToFile 相同，并返回写入分布统计。
+func (plan *SavePlan) SaveToFileWithStats(pk *Package, path string, opts ...SaveOption) (WriteStats, error) {
+	var stats WriteStats
+	err := plan.saveToFile(pk, path, &stats, opts...)
+	return stats, err
+}
+
+func (plan *SavePlan) saveToFile(pk *Package, path string, stats *WriteStats, opts ...SaveOption) error {
 	o := SaveOptions{}
 	for _, fn := range opts {
 		fn(&o)
@@ -118,7 +129,7 @@ func (plan *SavePlan) SaveToFile(pk *Package, path string, opts ...SaveOption) e
 	}
 
 	// 1) 写入。I/O 失败时输出不完整，但仅存在于临时文件中。
-	if err := plan.write(pk, tmp, WriteOptions{Deterministic: o.Deterministic}); err != nil {
+	if err := plan.write(pk, tmp, WriteOptions{Deterministic: o.Deterministic}, stats); err != nil {
 		tmp.Close()
 		if rmErr := cleanupErr(); rmErr != nil {
 			return errors.Join(fmt.Errorf("write plan: %w", err), rmErr)

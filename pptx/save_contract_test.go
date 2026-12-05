@@ -1,6 +1,7 @@
 package pptx
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -86,5 +87,40 @@ func TestCloseIsIdempotent(t *testing.T) {
 	// 已关闭语义不变：其它方法仍返回 ErrClosed。
 	if _, err := p.Save(context.Background(), filepath.Join(t.TempDir(), "closed.pptx")); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Save after Close = %v, want ErrClosed", err)
+	}
+}
+
+func TestSaveReportStats(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	slides, err := p.Slides()
+	if err != nil || len(slides) == 0 {
+		t.Fatalf("Slides: %v", err)
+	}
+	if _, err := slides[0].AddAudio(context.Background(), BytesMedia(minimalMP3(), "audio/mpeg"), AudioSpec{TrackKey: "voice", Role: AudioRoleNarration}); err != nil {
+		t.Fatalf("AddAudio: %v", err)
+	}
+	var first bytes.Buffer
+	if _, err := p.Write(context.Background(), &first); err != nil {
+		t.Fatalf("first Write: %v", err)
+	}
+	p2, err := OpenReader(bytes.NewReader(first.Bytes()), int64(first.Len()))
+	if err != nil {
+		t.Fatalf("OpenReader: %v", err)
+	}
+	defer p2.Close()
+	var second bytes.Buffer
+	rep, err := p2.Write(context.Background(), &second)
+	if err != nil {
+		t.Fatalf("second Write: %v", err)
+	}
+	if rep.RawParts == 0 {
+		t.Fatalf("RawParts = 0, want media raw; report = %+v", rep)
+	}
+	if rep.StreamedParts == 0 {
+		t.Fatalf("StreamedParts = 0, want XML streamed; report = %+v", rep)
+	}
+	if rep.PatchedParts != 0 || rep.NewParts != 0 {
+		t.Fatalf("unexpected changed parts: %+v", rep)
 	}
 }

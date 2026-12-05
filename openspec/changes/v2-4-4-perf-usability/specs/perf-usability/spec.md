@@ -28,3 +28,11 @@
 #### Scenario: Batch matches per-cell
 - **WHEN** a table has multiple cells
 - **THEN** batch styles match Cell.EffectiveCellStyle
+
+
+### Requirement: Save write stats
+`SaveReport` SHALL expose raw/streamed/patched/new Part counts after save/write.
+
+#### Scenario: Raw media save
+- **WHEN** an unchanged media Part is saved
+- **THEN** SaveReport.RawParts is greater than zero
