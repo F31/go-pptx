@@ -12,6 +12,7 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 ### Added
 
 - **`FreeformSpec.LeastSquares`**：打开点序列分段三次贝塞尔最小二乘拟合。
+- **`EvalGeomFormula`**：求值 DrawingML `a:gd@fmla` 前缀公式。
 
 ## [2.4.1] - 2026-12-05
 

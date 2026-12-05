@@ -522,3 +522,8 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `FreeformSpec.LeastSquares`：打开点序列分段三次贝塞尔最小二乘拟合。
 - 决策见 `docs/adr/ADR-081-freeform-least-squares.md`。
+
+## Update 2026-12-05: v2.4.2 Guide Formula Eval
+
+- `EvalGeomFormula`：解析 `a:gd@fmla` 前缀公式。
+- 决策见 `docs/adr/ADR-082-geom-formula-eval.md`。

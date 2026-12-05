@@ -9,7 +9,7 @@
 | Item | Count |
 |---|---|
 | Exported types | 210 |
-| Top-level functions | 40 |
+| Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
 | Package vars & error sentinels | 18 |
@@ -1442,6 +1442,7 @@ Kind: struct
 - `func DefaultBudget() Budget`
 - `func EMUFromInches(v float64) (EMU, error)`
 - `func EMUFromPoints(v float64) (EMU, error)`
+- `func EvalGeomFormula(fmla string, scope map[string]float64) (float64, error)`
 - `func FileMedia(path string) MediaSource`
 - `func FuncMedia(open func(...), contentType string) MediaSource`
 - `func IntegerCustomProperty(v int64) CustomPropertyValue`
