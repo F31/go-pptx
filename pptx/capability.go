@@ -452,8 +452,8 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Key: "connector.write", Name: "连接符写入",
 			Stage: "v2.4", TargetTier: "E", WorkPackage: "GRP-01",
 			Status: StatusPartial,
-			Notes:  "AddConnector：line/straightConnector1/bentConnectorN/curvedConnectorN；复用 LineSpec；支持 stCxn/endCxn 端点绑定与 AutoRoute。",
-			Limits: []string{"不做连接点几何索引推断与自动路由重算。", "不做 freeform 手势编辑。"},
+			Notes:  "AddConnector：line/straightConnector1/bentConnectorN/curvedConnectorN；复用 LineSpec；支持 stCxn/endCxn、AutoRoute 与 rect/roundRect/ellipse 站点锚定（UseSites）。",
+			Limits: []string{"UseSites 仅覆盖 rect/roundRect/ellipse；未知 preset/越界站点回退边界。", "自动避障未实现：PowerPoint 16 拒收 custGeom 连接符。", "不做 freeform 手势编辑。"},
 		},
 		{
 			Key: "ole.embed", Name: "OLE 对象嵌入",

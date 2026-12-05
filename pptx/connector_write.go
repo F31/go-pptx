@@ -1,7 +1,6 @@
 package pptx
 
 import (
-	"math"
 	"strconv"
 	"strings"
 
@@ -24,6 +23,9 @@ type ConnectorSpec struct {
 	// AutoRoute 为 true 时由 Start/End 形状的边界计算 X/Y/Width/Height 与翻转。
 	// 要求 StartShapeID 与 EndShapeID 均非 0；忽略传入的几何框。
 	AutoRoute bool
+	// UseSites 让 AutoRoute 按 StartSite/EndSite 精确锚定（支持 rect/roundRect/ellipse）；
+	// 未知预设或未设置时回退到边界锚定。
+	UseSites bool
 	// Line 为 nil 时写 1pt 黑色实线。
 	Line         *LineSpec
 	AltText      string
@@ -46,8 +48,13 @@ func (s *Slide) AddConnector(spec ConnectorSpec) (*OpaqueShape, error) {
 		if spec.StartShapeID == 0 || spec.EndShapeID == 0 {
 			return nil, &OperationError{Op: op, Message: "AutoRoute requires both endpoint shapes", Err: ErrInvalidArgument}
 		}
-	} else if spec.Width < 0 || spec.Height < 0 || (spec.Width == 0 && spec.Height == 0) {
-		return nil, &OperationError{Op: op, Message: "connector width/height must be non-negative and not both zero", Err: ErrInvalidArgument}
+	} else {
+		if spec.UseSites {
+			return nil, &OperationError{Op: op, Message: "UseSites requires AutoRoute", Err: ErrInvalidArgument}
+		}
+		if spec.Width < 0 || spec.Height < 0 || (spec.Width == 0 && spec.Height == 0) {
+			return nil, &OperationError{Op: op, Message: "connector width/height must be non-negative and not both zero", Err: ErrInvalidArgument}
+		}
 	}
 	geom := spec.Geometry
 	if geom == "" {
@@ -74,12 +81,13 @@ func (s *Slide) AddConnector(spec ConnectorSpec) (*OpaqueShape, error) {
 	}
 	flipH, flipV := false, false
 	if spec.AutoRoute {
-		x, y, w, h, fh, fv, err := connectorRoute(doc, tree, spec.StartShapeID, spec.EndShapeID)
+		opts := connectorRouteOpts{startSite: spec.StartSite, endSite: spec.EndSite, useSites: spec.UseSites}
+		route, err := connectorRoute(doc, tree, spec.StartShapeID, spec.EndShapeID, opts)
 		if err != nil {
 			return nil, Annotate(err, op)
 		}
-		spec.X, spec.Y, spec.Width, spec.Height = x, y, w, h
-		flipH, flipV = fh, fv
+		spec.X, spec.Y, spec.Width, spec.Height = route.X, route.Y, route.W, route.H
+		flipH, flipV = route.FlipH, route.FlipV
 	}
 	id, err := s.p.allocShapeID()
 	if err != nil {
@@ -155,70 +163,6 @@ func connectorTargetNode(doc *xmlstore.XMLDocument, tree *xmlstore.NodeRecord, i
 		}
 	}
 	return nil
-}
-
-func connectorRoute(doc *xmlstore.XMLDocument, tree *xmlstore.NodeRecord, startID, endID ShapeID) (int64, int64, int64, int64, bool, bool, error) {
-	return connectorRouteWith(doc, tree, startID, endID, 0, Rect{})
-}
-
-func connectorRouteWith(doc *xmlstore.XMLDocument, tree *xmlstore.NodeRecord, startID, endID ShapeID, overrideID ShapeID, override Rect) (int64, int64, int64, int64, bool, bool, error) {
-	startEl := connectorTargetNode(doc, tree, int64(startID))
-	endEl := connectorTargetNode(doc, tree, int64(endID))
-	if startEl == nil || endEl == nil {
-		return 0, 0, 0, 0, false, false, &OperationError{Op: "connector route", Message: "target shape not found", Err: ErrNotFound}
-	}
-	sx, err := shapeXfrmOf(doc, startEl)
-	if err != nil {
-		return 0, 0, 0, 0, false, false, err
-	}
-	ex, err := shapeXfrmOf(doc, endEl)
-	if err != nil {
-		return 0, 0, 0, 0, false, false, err
-	}
-	sr, er := sx.bounds(), ex.bounds()
-	if startID == overrideID {
-		sr = override
-	}
-	if endID == overrideID {
-		er = override
-	}
-	sc := Point{X: sr.X + sr.W/2, Y: sr.Y + sr.H/2}
-	ec := Point{X: er.X + er.W/2, Y: er.Y + er.H/2}
-	sp := rectAnchor(sr, ec)
-	ep := rectAnchor(er, sc)
-	minX, maxX := sp.X, ep.X
-	if minX > maxX {
-		minX, maxX = maxX, minX
-	}
-	minY, maxY := sp.Y, ep.Y
-	if minY > maxY {
-		minY, maxY = maxY, minY
-	}
-	w, h := maxX-minX, maxY-minY
-	if w == 0 && h == 0 {
-		w, h = 1, 1
-	}
-	return int64(minX), int64(minY), int64(w), int64(h), sp.X > ep.X, sp.Y > ep.Y, nil
-}
-
-func rectAnchor(r Rect, toward Point) Point {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	dx, dy := toward.X-cx, toward.Y-cy
-	if dx == 0 && dy == 0 {
-		return Point{X: cx, Y: cy}
-	}
-	t := math.Inf(1)
-	if dx > 0 {
-		t = math.Min(t, float64(r.Right()-cx)/float64(dx))
-	} else if dx < 0 {
-		t = math.Min(t, float64(r.X-cx)/float64(dx))
-	}
-	if dy > 0 {
-		t = math.Min(t, float64(r.Bottom()-cy)/float64(dy))
-	} else if dy < 0 {
-		t = math.Min(t, float64(r.Y-cy)/float64(dy))
-	}
-	return Point{X: cx + EMU(float64(dx)*t), Y: cy + EMU(float64(dy)*t)}
 }
 
 func buildConnectorBinding(spec ConnectorSpec) string {

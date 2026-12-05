@@ -49,11 +49,28 @@ func (s *Slide) SetShapePosition(id ShapeID, x, y EMU) error {
 		if c.Namespace != nsPresentationML || c.Local() != "cxnSp" {
 			continue
 		}
-		startID, endID, ok := connectorBindingIDs(doc, c)
+		startID, endID, startSite, endSite, ok := connectorBinding(doc, c)
 		if !ok || (startID != int64(id) && endID != int64(id)) {
 			continue
 		}
-		rx, ry, rw, rh, fh, fv, err := connectorRouteWith(doc, tree, ShapeID(startID), ShapeID(endID), id, moved)
+		detect := connectorRouteOpts{startSite: startSite, endSite: endSite, useSites: true}
+		siteRoute, err := connectorRoute(doc, tree, ShapeID(startID), ShapeID(endID), detect)
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return Annotate(err, op)
+		}
+		opts := connectorRouteOpts{
+			startSite: startSite, endSite: endSite,
+			overrideID: id, override: moved,
+		}
+		if cur, err := shapeXfrmOf(doc, c); err == nil {
+			opts.useSites = cur.offX == EMU(siteRoute.X) && cur.offY == EMU(siteRoute.Y) &&
+				cur.extCX == EMU(siteRoute.W) && cur.extCY == EMU(siteRoute.H) &&
+				cur.flipH == siteRoute.FlipH && cur.flipV == siteRoute.FlipV
+		}
+		route, err := connectorRoute(doc, tree, ShapeID(startID), ShapeID(endID), opts)
 		if err != nil {
 			if errors.Is(err, ErrNotFound) {
 				continue
@@ -67,7 +84,7 @@ func (s *Slide) SetShapePosition(id ShapeID, x, y EMU) error {
 		patches = append(patches, xmlstore.SpanPatch{
 			Start:       cxnXfrm.Source.Start,
 			End:         cxnXfrm.Source.End,
-			Replacement: []byte(connectorXfrmXML(rx, ry, rw, rh, fh, fv)),
+			Replacement: []byte(connectorXfrmXML(route.X, route.Y, route.W, route.H, route.FlipH, route.FlipV)),
 		})
 	}
 	out, err := xmlstore.ApplyPatches(doc.Original(), patches)
@@ -80,25 +97,34 @@ func (s *Slide) SetShapePosition(id ShapeID, x, y EMU) error {
 	return nil
 }
 
-func connectorBindingIDs(doc *xmlstore.XMLDocument, c *xmlstore.NodeRecord) (int64, int64, bool) {
+func connectorBinding(doc *xmlstore.XMLDocument, c *xmlstore.NodeRecord) (int64, int64, uint32, uint32, bool) {
 	nv := childOfKind(doc, c, nsPresentationML, "nvCxnSpPr", 0)
 	if nv == nil {
-		return 0, 0, false
+		return 0, 0, 0, 0, false
 	}
 	cNv := childOfKind(doc, nv, nsPresentationML, "cNvCxnSpPr", 0)
 	if cNv == nil {
-		return 0, 0, false
+		return 0, 0, 0, 0, false
 	}
 	var startID, endID int64
+	var startSite, endSite uint32
 	if st := childOfKind(doc, cNv, nsDrawingML, "stCxn", 0); st != nil {
 		v, _ := st.Attr("", "id")
 		startID, _ = strconv.ParseInt(v, 10, 64)
+		if s, ok := st.Attr("", "idx"); ok {
+			n, _ := strconv.ParseUint(s, 10, 32)
+			startSite = uint32(n)
+		}
 	}
 	if en := childOfKind(doc, cNv, nsDrawingML, "endCxn", 0); en != nil {
 		v, _ := en.Attr("", "id")
 		endID, _ = strconv.ParseInt(v, 10, 64)
+		if s, ok := en.Attr("", "idx"); ok {
+			n, _ := strconv.ParseUint(s, 10, 32)
+			endSite = uint32(n)
+		}
 	}
-	return startID, endID, startID != 0 && endID != 0
+	return startID, endID, startSite, endSite, startID != 0 && endID != 0
 }
 
 func connectorXfrmXML(x, y, w, h int64, flipH, flipV bool) string {

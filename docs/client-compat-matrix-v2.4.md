@@ -29,6 +29,7 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - secondary axis titles Amount/Rate + Right Cat + 12/9pt Courier/Verdana
 - least-squares freeform on slide 1
 - table with built-in style ID + both diagonal borders
+- site-anchored connector (rect top -> rect left)
 - guide formula eval (unit/golden check)
 - line+line secondary series Left/Right
 - bar+bar secondary series Left/Right

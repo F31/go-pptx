@@ -15,6 +15,7 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 - **`EvalGeomFormula`**：求值 DrawingML `a:gd@fmla` 前缀公式。
 - **表格对角线**：`CellBordersSpec.TlToBr` / `BlToTr`。
 - **表格内置样式引用**：`TableSpec.StyleID` 写 `a:tblPr/a:tableStyleId`。
+- **连接符站点锚定**：`ConnectorSpec.UseSites` 支持 rect/roundRect/ellipse。
 
 ## [2.4.1] - 2026-12-05
 

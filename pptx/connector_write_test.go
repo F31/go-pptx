@@ -223,3 +223,103 @@ func TestSetShapePosition_ReroutesConnector(t *testing.T) {
 		t.Fatal("missing shape changed revision")
 	}
 }
+
+func TestAddConnector_UseSites(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	a, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000000, Height: 1000000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 1: %v", err)
+	}
+	b, err := s.AddAutoShape(AutoShapeSpec{X: 3000000, Y: 0, Width: 1000000, Height: 1000000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 2: %v", err)
+	}
+	if _, err := s.AddConnector(ConnectorSpec{
+		AutoRoute: true, UseSites: true, StartShapeID: a.ID(), StartSite: 0, EndShapeID: b.ID(), EndSite: 0,
+		Geometry: "straightConnector1",
+	}); err != nil {
+		t.Fatalf("AddConnector: %v", err)
+	}
+	raw, _ := PartBytes(p, PartName(s.PartName()))
+	if !strings.Contains(string(raw), `<a:off x="500000" y="0"/>`) ||
+		!strings.Contains(string(raw), `<a:ext cx="3000000" cy="0"/>`) {
+		t.Fatalf("site-routed xfrm missing: %s", raw)
+	}
+}
+
+func TestAddConnector_UseSitesRequiresAutoRoute(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	before, _ := PartBytes(p, PartName(s.PartName()))
+	if _, err := s.AddConnector(ConnectorSpec{X: 0, Y: 0, Width: 100, UseSites: true}); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("err = %v", err)
+	}
+	after, _ := PartBytes(p, PartName(s.PartName()))
+	if string(before) != string(after) {
+		t.Fatal("invalid connector flags left residue")
+	}
+}
+
+func TestPresetSitePoint(t *testing.T) {
+	r := Rect{X: 0, Y: 0, W: 1000000, H: 500000}
+	for site, want := range map[uint32]Point{
+		0: {X: 500000, Y: 0}, 1: {X: 0, Y: 250000},
+		2: {X: 500000, Y: 500000}, 3: {X: 1000000, Y: 250000},
+	} {
+		got, ok := presetSitePoint("rect", r, site)
+		if !ok || got != want {
+			t.Errorf("rect site %d = %+v, %v; want %+v", site, got, ok, want)
+		}
+		if got, ok := presetSitePoint("roundRect", r, site); !ok || got != want {
+			t.Errorf("roundRect site %d = %+v, %v; want %+v", site, got, ok, want)
+		}
+	}
+	if got, ok := presetSitePoint("ellipse", r, 2); !ok || got != (Point{X: 0, Y: 250000}) {
+		t.Errorf("ellipse site 2 = %+v, %v", got, ok)
+	}
+	if _, ok := presetSitePoint("ellipse", Rect{X: 0, Y: 0, W: 1000000, H: 500000}, 8); ok {
+		t.Error("ellipse site 8 should be out of range")
+	}
+	if _, ok := presetSitePoint("diamond", r, 0); ok {
+		t.Error("unknown preset should fall back")
+	}
+}
+
+func TestSetShapePosition_ReroutesSiteConnector(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	a, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000000, Height: 1000000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 1: %v", err)
+	}
+	b, err := s.AddAutoShape(AutoShapeSpec{X: 3000000, Y: 0, Width: 1000000, Height: 1000000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape 2: %v", err)
+	}
+	conn, err := s.AddConnector(ConnectorSpec{
+		AutoRoute: true, UseSites: true, StartShapeID: a.ID(), StartSite: 0, EndShapeID: b.ID(), EndSite: 1,
+		Geometry: "straightConnector1",
+	})
+	if err != nil {
+		t.Fatalf("AddConnector: %v", err)
+	}
+	if err := s.SetShapePosition(b.ID(), 3000000, 2000000); err != nil {
+		t.Fatalf("SetShapePosition: %v", err)
+	}
+	doc, tree, err := s.slideTree()
+	if err != nil {
+		t.Fatalf("slideTree: %v", err)
+	}
+	want, err := connectorRoute(doc, tree, a.ID(), b.ID(), connectorRouteOpts{startSite: 0, endSite: 1, useSites: true})
+	if err != nil {
+		t.Fatalf("connectorRoute: %v", err)
+	}
+	box, err := conn.Bounds()
+	if err != nil {
+		t.Fatalf("Bounds: %v", err)
+	}
+	if box.X != EMU(want.X) || box.Y != EMU(want.Y) || box.W != EMU(want.W) || box.H != EMU(want.H) {
+		t.Fatalf("site reroute = %+v, want %+v", box, want)
+	}
+}

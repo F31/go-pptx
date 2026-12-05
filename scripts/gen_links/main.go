@@ -115,6 +115,22 @@ func run(out string) error {
 	}); err != nil {
 		return err
 	}
+	avA, err := s1.AddAutoShape(pptx.AutoShapeSpec{X: 8000000, Y: 1000000, Width: 600000, Height: 600000, Geometry: "rect", Text: "A"})
+	if err != nil {
+		return err
+	}
+	avB, err := s1.AddAutoShape(pptx.AutoShapeSpec{X: 10400000, Y: 1000000, Width: 600000, Height: 600000, Geometry: "rect", Text: "B"})
+	if err != nil {
+		return err
+	}
+	if _, err := s1.AddConnector(pptx.ConnectorSpec{
+		AutoRoute: true, UseSites: true,
+		StartShapeID: avA.ID(), StartSite: 0, EndShapeID: avB.ID(), EndSite: 1,
+		Geometry: "straightConnector1",
+		Line:     &pptx.LineSpec{Width: 25400, Fill: &pptx.FillSpec{Kind: pptx.FillSolid, Color: pptx.ColorSpec{RGB: "C00000"}}},
+	}); err != nil {
+		return err
+	}
 	group, err := s1.AddGroup(pptx.GroupSpec{ShapeIDs: []pptx.ShapeID{g1.ID(), g2.ID()}, Name: "Grouped", AltText: "group sample"})
 	if err != nil {
 		return err
