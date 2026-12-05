@@ -223,6 +223,32 @@ func ParseChartSpace(doc *xmlstore.XMLDocument, root *xmlstore.NodeRecord) (Char
 			}
 		}
 	}
+	if cd.Type == ChartArea {
+		areaID := firstAxID(doc, plot)
+		for _, c := range plotArea.Children {
+			cn := doc.Node(c)
+			if cn.Namespace != nsChartML || cn.Local() != "lineChart" {
+				continue
+			}
+			if firstAxID(doc, cn) != areaID {
+				cd.SecondaryAxis = true
+			}
+			for _, sc := range cn.Children {
+				sn := doc.Node(sc)
+				if sn.Namespace != nsChartML || sn.Local() != "ser" {
+					continue
+				}
+				cs := ChartSeries{Name: SerName(doc, sn), Values: SerValues(doc, sn)}
+				if tr := childOfKind(doc, sn, nsChartML, "trendline", 0); tr != nil {
+					cs.Trendline = ParseChartTrendline(doc, tr)
+				}
+				if eb := childOfKind(doc, sn, nsChartML, "errBars", 0); eb != nil {
+					cs.ErrorBars = ParseChartErrBars(doc, eb)
+				}
+				cd.LineSeries = append(cd.LineSeries, cs)
+			}
+		}
+	}
 	if cd.Type == ChartBar {
 		for _, c := range plotArea.Children {
 			cn := doc.Node(c)

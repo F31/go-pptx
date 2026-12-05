@@ -214,9 +214,10 @@ func run(out string) error {
 		return err
 	}
 	if _, err := s3.AddChart(context.Background(), pptx.ChartSpec{
-		Type: pptx.ChartArea, Title: "Area",
+		Type: pptx.ChartArea, Title: "Area + Line",
 		Categories: []string{"A", "B", "C"},
-		Series:     []pptx.ChartSeries{{Name: "S1", Values: []float64{3, 5, 2}}},
+		Series:     []pptx.ChartSeries{{Name: "area", Values: []float64{3, 5, 2}}},
+		LineSeries: []pptx.ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}},
 		X:          838860, Y: 457200, Width: 5000000, Height: 3500000,
 	}); err != nil {
 		return err

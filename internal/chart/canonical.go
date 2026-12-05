@@ -184,6 +184,8 @@ func canonicalCombo(doc *xmlstore.XMLDocument, plots []*xmlstore.NodeRecord, axC
 		all = append([]*xmlstore.NodeRecord{bars[0]}, overlays...)
 	case len(bars) == 0 && len(overlays) == 2 && overlays[0].Local() == "lineChart" && overlays[1].Local() == "lineChart":
 		all = overlays
+	case len(bars) == 0 && len(overlays) == 2 && overlays[0].Local() == "areaChart" && overlays[1].Local() == "lineChart":
+		all = overlays
 	default:
 		return false
 	}

@@ -233,6 +233,19 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 			sb.WriteString(dLblsFragment)
 		}
 		sb.WriteString(`<c:axId val="` + strconv.Itoa(catAxID) + `"/><c:axId val="` + strconv.Itoa(valAxID) + `"/></c:areaChart>`)
+		if len(cd.LineSeries) > 0 {
+			lineCatID, lineValID := catAxID, valAxID
+			if cd.SecondaryAxis {
+				lineCatID, lineValID = catAxID+2, valAxID+2
+			}
+			sb.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+			if err := writeSer(cd.LineSeries, len(cd.Series)); err != nil {
+				return "", err
+			}
+			sb.WriteString(`<c:marker val="1"/>` +
+				`<c:axId val="` + strconv.Itoa(lineCatID) + `"/>` +
+				`<c:axId val="` + strconv.Itoa(lineValID) + `"/></c:lineChart>`)
+		}
 	case ChartRadar:
 		sb.WriteString(`<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>`)
 		if err := writeSer(cd.Series, 0); err != nil {

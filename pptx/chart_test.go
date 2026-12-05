@@ -1289,3 +1289,50 @@ func TestChartAddChart_TitleRuns(t *testing.T) {
 		t.Fatalf("Data title/runs = %q/%+v, %v", data.Title, data.TitleRuns, err)
 	}
 }
+
+func TestChartAddChart_AreaLineCombo(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartArea
+	spec.Series = []ChartSeries{{Name: "area", Values: []float64{3, 5, 2}}}
+	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart area+line: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	for _, want := range []string{"<c:areaChart>", "<c:lineChart>", `<c:marker val="1"/>`} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("area+line missing %q", want)
+		}
+	}
+	data, err := cs.Data()
+	if err != nil || len(data.Series) != 1 || len(data.LineSeries) != 1 || data.LineSeries[0].Name != "line" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}
+
+func TestChartAddChart_AreaLineSecondary(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Type = ChartArea
+	spec.Series = []ChartSeries{{Name: "area", Values: []float64{3, 5, 2}}}
+	spec.LineSeries = []ChartSeries{{Name: "line", Values: []float64{40, 44, 41}}}
+	spec.SecondaryAxis = true
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart area+line secondary: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, "<c:valAx>") != 2 || strings.Count(raw, "<c:catAx>") != 2 {
+		t.Fatalf("secondary axes: val=%d cat=%d", strings.Count(raw, "<c:valAx>"), strings.Count(raw, "<c:catAx>"))
+	}
+	data, err := cs.Data()
+	if err != nil || !data.SecondaryAxis || len(data.LineSeries) != 1 {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}

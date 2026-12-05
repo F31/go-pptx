@@ -1490,3 +1490,67 @@ func TestValidateChartTitleDocRunsInvalid(t *testing.T) {
 		t.Fatalf("title run err = %v", err)
 	}
 }
+
+func TestBuildParseAreaLineCombo(t *testing.T) {
+	cd := baseChartData(ChartArea)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{4, 4, 4}}}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if !strings.Contains(xml, "<c:areaChart>") || !strings.Contains(xml, "<c:lineChart>") {
+		t.Fatalf("area+line plots missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("area+line is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || len(got.LineSeries) != 1 || got.LineSeries[0].Name != "line" || got.SecondaryAxis {
+		t.Fatalf("Parse = %+v, %v", got, err)
+	}
+}
+
+func TestBuildParseAreaLineSecondary(t *testing.T) {
+	cd := baseChartData(ChartArea)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{40, 44, 41}}}
+	cd.SecondaryAxis = true
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("BuildChartSpaceXML: %v", err)
+	}
+	if strings.Count(xml, "<c:catAx>") != 2 || strings.Count(xml, "<c:valAx>") != 2 {
+		t.Fatalf("secondary axes missing: %s", xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("area+line secondary is not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || !got.SecondaryAxis || len(got.LineSeries) != 1 {
+		t.Fatalf("Parse = %+v, %v", got, err)
+	}
+}
+
+func TestValidateChartDataAreaLine(t *testing.T) {
+	cd := baseChartData(ChartArea)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}}}
+	if err := ValidateChartData(cd, "test"); err != nil {
+		t.Fatalf("area+line validation: %v", err)
+	}
+	cd.SecondaryAxis = true
+	if err := ValidateChartData(cd, "test"); err != nil {
+		t.Fatalf("area+line secondary validation: %v", err)
+	}
+	cd = baseChartData(ChartPie)
+	cd.LineSeries = []ChartSeries{{Name: "line", Values: []float64{1, 2, 3}}}
+	if err := ValidateChartData(cd, "test"); err == nil {
+		t.Fatal("expected non-area/bar LineSeries rejection")
+	}
+}

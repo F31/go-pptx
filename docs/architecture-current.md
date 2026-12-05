@@ -566,3 +566,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `SetBlur` / `ClearBlur` 写 `a:effectLst/a:blur`；读侧归为 `EffectBlur`。
 - 决策见 `docs/adr/ADR-088-blur-write.md`。
+
+
+## Update 2026-12-05: v2.4.3 Area+Line Combo
+
+- `ChartArea` 支持 `LineSeries` 叠加与 `SecondaryAxis`。
+- 决策见 `docs/adr/ADR-089-area-line-combo.md`。

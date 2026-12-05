@@ -108,9 +108,9 @@ type ChartSpec struct {
 	Height     int64
 	DataLabel  *ChartDataLabel   // CHART-02：可选图表级数据标签
 	Axes       *ChartAxisOptions // CHART-02：可选轴扩展
-	// LineSeries 是 bar 主图上的折线叠加层（组合图）；为空时行为不变。
+	// LineSeries 是 bar/area 主图上的折线叠加层（组合图）；为空时行为不变。
 	LineSeries []ChartSeries
-	// SecondaryAxis 让折线叠加层使用次坐标轴（仅 bar+line）。
+	// SecondaryAxis 让折线叠加层使用次坐标轴（bar+line / area+line）。
 	SecondaryAxis bool
 	// AreaSeries 是 bar 主图上的面积叠加层（可与 LineSeries 共存）。
 	AreaSeries []ChartSeries
@@ -168,7 +168,7 @@ type ChartData struct {
 	Series     []ChartSeries
 	DataLabel  *ChartDataLabel
 	Axes       *ChartAxisOptions
-	// LineSeries 是 bar 主图上的折线叠加层（组合图）。
+	// LineSeries 是 bar/area 主图上的折线叠加层（组合图）。
 	LineSeries []ChartSeries
 	// SecondaryAxis 表示折线叠加层使用次坐标轴。
 	SecondaryAxis bool

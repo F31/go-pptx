@@ -154,9 +154,9 @@ func ValidateChartData(cd ChartData, op string) error {
 			}
 		}
 	}
-	if cd.SecondaryAxis && (cd.Type != ChartBar || len(cd.LineSeries) == 0) &&
+	if cd.SecondaryAxis && ((cd.Type != ChartBar && cd.Type != ChartArea) || len(cd.LineSeries) == 0) &&
 		!(cd.Type == ChartLine && len(cd.SecondaryLineSeries) > 0) {
-		return &ValidationError{Op: op, Message: "SecondaryAxis requires bar+line or line+line", Sentinel: ErrInvalidArgument}
+		return &ValidationError{Op: op, Message: "SecondaryAxis requires bar+line, area+line, or line+line", Sentinel: ErrInvalidArgument}
 	}
 	if len(cd.SecondaryBarSeries) > 0 {
 		if cd.Type != ChartBar {
@@ -192,8 +192,8 @@ func ValidateChartData(cd ChartData, op string) error {
 		}
 	}
 	if len(cd.LineSeries) > 0 {
-		if cd.Type != ChartBar {
-			return &ValidationError{Op: op, Message: "LineSeries requires ChartBar primary", Sentinel: ErrInvalidArgument}
+		if cd.Type != ChartBar && cd.Type != ChartArea {
+			return &ValidationError{Op: op, Message: "LineSeries requires ChartBar or ChartArea primary", Sentinel: ErrInvalidArgument}
 		}
 		for i, ser := range cd.LineSeries {
 			if len(ser.Values) != len(cd.Categories) {

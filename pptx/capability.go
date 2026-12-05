@@ -619,6 +619,13 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Status: StatusSupported,
 		},
 		{
+			Key: "chart.combo", Name: "图表组合与双轴",
+			Stage: "v2.4", TargetTier: "E", WorkPackage: "CHART-03",
+			Status: StatusPartial,
+			Notes:  "bar+line、bar+area、bar+line+area、line+line、bar+bar、area+line；支持次坐标轴。",
+			Limits: []string{"scatter+line、area+bar 等其它组合未实现。", "组合图共享图表级数据标签/图例配置。"},
+		},
+		{
 			Key: "table.basic_richtext", Name: "富文本表格与合并样式子集",
 			Stage: "M3", TargetTier: "E", WorkPackage: "TABLE-01",
 			Status: StatusPartial,

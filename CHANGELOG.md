@@ -9,6 +9,10 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 
 ## [Unreleased]
 
+### Added
+
+- **面积图 + 折线组合**：`ChartArea` 支持 `LineSeries`，`SecondaryAxis` 支持 area+line。
+
 ## [2.4.2] - 2026-12-05
 
 v2.4.1 后的几何、表格、连接符与形状效果增量；纯追加式 API。
