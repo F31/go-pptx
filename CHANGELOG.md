@@ -9,6 +9,10 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 
 ## [Unreleased]
 
+## [2.4.4] - 2026-12-05
+
+v2.4.3 后的保存链路、资源安全与易用性硬化；无视觉/文件格式语义变更。
+
 ### Added
 
 - **`PartBytesErr`**：返回 Part 原始字节及可分类错误。
@@ -25,6 +29,8 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 ### Security
 
 - **OPC 实际累计读取预算**：`Budget.MaxTotalBytes` 同时约束实际解压读取量。
+
+[2.4.4]: docs/RELEASE-NOTES-v2.4.4.md
 
 ## [2.4.3] - 2026-12-05
 
