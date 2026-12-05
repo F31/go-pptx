@@ -8,7 +8,7 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 214 |
+| Exported types | 216 |
 | Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
@@ -526,6 +526,12 @@ Kind: `type`
 
 Kind: `type`
 
+### `FillOverlaySpec`
+
+Kind: struct
+
+**Stability:** Stable
+
 ### `FillProvider`
 
 Kind: interface
@@ -660,6 +666,12 @@ Kind: `type`
 **Methods:**
 
 - `func (IconMode) String() string`
+
+### `InnerShadowSpec`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `KinsokuRule`
 

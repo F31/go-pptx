@@ -203,3 +203,80 @@ func TestSetEffects_RejectsInvalid(t *testing.T) {
 		t.Fatal("invalid effect left residue")
 	}
 }
+
+func TestSetInnerShadowAndFillOverlay(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	sh, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000, Height: 1000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape: %v", err)
+	}
+	if err := sh.SetInnerShadow(InnerShadowSpec{
+		BlurRadius: 20000, Distance: 10000, Direction: 2700000,
+		Color: ColorSpec{Scheme: "accent2"}, Alpha: NewOptional(0.6),
+	}); err != nil {
+		t.Fatalf("SetInnerShadow: %v", err)
+	}
+	if err := sh.SetFillOverlay(FillOverlaySpec{
+		Color: ColorSpec{RGB: "00FF00"}, Alpha: NewOptional(0.3), Blend: "mult",
+	}); err != nil {
+		t.Fatalf("SetFillOverlay: %v", err)
+	}
+	raw, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	xml := string(raw)
+	for _, want := range []string{
+		`<a:innerShdw blurRad="20000" dist="10000" dir="2700000"><a:schemeClr val="accent2"><a:alpha val="60000"/></a:schemeClr></a:innerShdw>`,
+		`<a:fillOverlay blend="mult"><a:solidFill><a:srgbClr val="00FF00"><a:alpha val="30000"/></a:srgbClr></a:solidFill></a:fillOverlay>`,
+	} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("XML missing %q: %s", want, xml)
+		}
+	}
+	e, _, err := sh.Effects()
+	if err != nil || len(e.Effects) != 2 {
+		t.Fatalf("effects = %+v, %v", e.Effects, err)
+	}
+	if e.Effects[0].Kind != EffectInnerShadow || e.Effects[0].BlurRadius != 20000 || e.Effects[0].Distance != 10000 {
+		t.Fatalf("inner shadow = %+v", e.Effects[0])
+	}
+	if e.Effects[1].Kind != EffectFillOverlay || e.Effects[1].Color.Spec.RGB != "00FF00" || e.Effects[1].BlendMode != "mult" {
+		t.Fatalf("fill overlay = %+v", e.Effects[1])
+	}
+	if err := sh.ClearInnerShadow(); err != nil {
+		t.Fatalf("ClearInnerShadow: %v", err)
+	}
+	if err := sh.ClearFillOverlay(); err != nil {
+		t.Fatalf("ClearFillOverlay: %v", err)
+	}
+	e, _, err = sh.Effects()
+	if err != nil || len(e.Effects) != 0 {
+		t.Fatalf("effects after clear = %+v, %v", e.Effects, err)
+	}
+}
+
+func TestSetInnerShadowFillOverlayRejectsInvalid(t *testing.T) {
+	p, s := createSlide(t)
+	defer p.Close()
+	sh, err := s.AddAutoShape(AutoShapeSpec{X: 0, Y: 0, Width: 1000, Height: 1000, Geometry: "rect"})
+	if err != nil {
+		t.Fatalf("AddAutoShape: %v", err)
+	}
+	before, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	rev := p.Revision()
+	for _, f := range []func() error{
+		func() error { return sh.SetInnerShadow(InnerShadowSpec{BlurRadius: -1}) },
+		func() error { return sh.SetInnerShadow(InnerShadowSpec{Distance: -1}) },
+		func() error { return sh.SetInnerShadow(InnerShadowSpec{Alpha: NewOptional(1.1)}) },
+		func() error { return sh.SetFillOverlay(FillOverlaySpec{Blend: "add"}) },
+		func() error { return sh.SetFillOverlay(FillOverlaySpec{Alpha: NewOptional(-0.1)}) },
+		func() error { return sh.SetFillOverlay(FillOverlaySpec{Color: ColorSpec{RGB: "NO"}}) },
+	} {
+		if err := f(); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	after, _ := PartBytes(p, "/ppt/slides/slide1.xml")
+	if string(before) != string(after) || rev != p.Revision() {
+		t.Fatal("invalid inner/fill overlay left residue")
+	}
+}

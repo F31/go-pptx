@@ -38,6 +38,51 @@ func (s *shapeNode) ClearShadow() error {
 	return Annotate(s.clearEffect("outerShdw"), "shape.ClearShadow")
 }
 
+// Stable: InnerShadowSpec 描述 a:innerShdw 写侧参数。
+type InnerShadowSpec struct {
+	BlurRadius EMU
+	Distance   EMU
+	Direction  int64
+	Color      ColorSpec
+	Alpha      Optional[float64]
+}
+
+// SetInnerShadow 设置内阴影；保留 effectLst 内其它效果。
+func (s *shapeNode) SetInnerShadow(spec InnerShadowSpec) error {
+	frag, err := innerShadowXML(spec)
+	if err != nil {
+		return Annotate(err, "shape.SetInnerShadow")
+	}
+	return Annotate(s.setEffect("innerShdw", frag), "shape.SetInnerShadow")
+}
+
+// ClearInnerShadow 删除内阴影；保留 effectLst 内其它效果。
+func (s *shapeNode) ClearInnerShadow() error {
+	return Annotate(s.clearEffect("innerShdw"), "shape.ClearInnerShadow")
+}
+
+// Stable: FillOverlaySpec 描述 a:fillOverlay 写侧参数。
+type FillOverlaySpec struct {
+	Color ColorSpec
+	Alpha Optional[float64]
+	// Blend 为空时省略；支持 over/mult/screen/darken/lighten。
+	Blend string
+}
+
+// SetFillOverlay 设置填充覆盖；保留 effectLst 内其它效果。
+func (s *shapeNode) SetFillOverlay(spec FillOverlaySpec) error {
+	frag, err := fillOverlayXML(spec)
+	if err != nil {
+		return Annotate(err, "shape.SetFillOverlay")
+	}
+	return Annotate(s.setEffect("fillOverlay", frag), "shape.SetFillOverlay")
+}
+
+// ClearFillOverlay 删除填充覆盖；保留 effectLst 内其它效果。
+func (s *shapeNode) ClearFillOverlay() error {
+	return Annotate(s.clearEffect("fillOverlay"), "shape.ClearFillOverlay")
+}
+
 // Stable: GlowSpec 描述 a:glow 写侧参数。
 type GlowSpec struct {
 	// Radius 是发光半径（EMU，>=0）。
@@ -239,6 +284,50 @@ func shadowXML(spec ShadowSpec) (string, error) {
 		return "", err
 	}
 	return `<a:outerShdw` + attrs + `>` + inner + `</a:outerShdw>`, nil
+}
+
+func innerShadowXML(spec InnerShadowSpec) (string, error) {
+	if spec.BlurRadius < 0 || spec.Distance < 0 {
+		return "", &OperationError{Op: "InnerShadowSpec", Message: "blur/distance must be >= 0", Err: ErrInvalidArgument}
+	}
+	if spec.Alpha.Set && (spec.Alpha.Value < 0 || spec.Alpha.Value > 1) {
+		return "", &OperationError{Op: "InnerShadowSpec", Message: "alpha must be in [0,1]", Err: ErrInvalidArgument}
+	}
+	attrs := ""
+	if spec.BlurRadius > 0 {
+		attrs += ` blurRad="` + intString64(int64(spec.BlurRadius)) + `"`
+	}
+	if spec.Distance > 0 {
+		attrs += ` dist="` + intString64(int64(spec.Distance)) + `"`
+	}
+	if spec.Direction != 0 {
+		attrs += ` dir="` + strconv.FormatInt(spec.Direction, 10) + `"`
+	}
+	inner, err := colorChildXML(spec.Color, spec.Alpha)
+	if err != nil {
+		return "", err
+	}
+	return `<a:innerShdw` + attrs + `>` + inner + `</a:innerShdw>`, nil
+}
+
+func fillOverlayXML(spec FillOverlaySpec) (string, error) {
+	if spec.Alpha.Set && (spec.Alpha.Value < 0 || spec.Alpha.Value > 1) {
+		return "", &OperationError{Op: "FillOverlaySpec", Message: "alpha must be in [0,1]", Err: ErrInvalidArgument}
+	}
+	attrs := ""
+	if spec.Blend != "" {
+		switch spec.Blend {
+		case "over", "mult", "screen", "darken", "lighten":
+			attrs = ` blend="` + spec.Blend + `"`
+		default:
+			return "", &OperationError{Op: "FillOverlaySpec", Message: "invalid blend " + strconv.Quote(spec.Blend), Err: ErrInvalidArgument}
+		}
+	}
+	inner, err := colorChildXML(spec.Color, spec.Alpha)
+	if err != nil {
+		return "", err
+	}
+	return `<a:fillOverlay` + attrs + `><a:solidFill>` + inner + `</a:solidFill></a:fillOverlay>`, nil
 }
 
 func glowXML(spec GlowSpec) (string, error) {

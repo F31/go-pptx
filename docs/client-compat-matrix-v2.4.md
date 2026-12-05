@@ -32,7 +32,9 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - site-anchored connector (rect top -> rect left)
 - outer shadow on linked roundRect
 - glow on picture, soft edge on text box, reflection on custGeom
+- inner shadow on first connector shape, fill overlay on second
 - note: PowerPoint may drop glow when combined with outerShdw in one effectLst
+- note: fillOverlay color must be wrapped in solidFill or PowerPoint rejects the file
 - guide formula eval (unit/golden check)
 - line+line secondary series Left/Right
 - bar+bar secondary series Left/Right

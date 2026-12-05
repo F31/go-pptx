@@ -163,7 +163,7 @@ func TestParseShapeEffects(t *testing.T) {
 		`<a:softEdge rad="80000" hideSelf="1"/>`+
 		`<a:glow rad="60000"><a:srgbClr val="FF00FF"/></a:glow>`+
 		`<a:reflection blurRad="10000" stA="40000" stPos="2000" endA="0" endPos="8000" dir="0" fadeDir="0"/>`+
-		`<a:fillOverlay blend="screen"><a:srgbClr val="00FF00"/></a:fillOverlay>`+
+		`<a:fillOverlay blend="screen"><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:fillOverlay>`+
 		`<a:blur blurRad="1000"/>`+
 		`<a:innerShdw blurRad="30000"><a:srgbClr val="000000"/></a:innerShdw>`+
 		`</a:effectLst><a:scene3d><a:camera prst="perspectiveContrastingRightFacing" zoom="200000"><a:rot lat="5400000" lng="0" rev="0"/></a:camera>`+

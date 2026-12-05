@@ -375,8 +375,8 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Key: "effect.shadow", Name: "形状效果写入",
 			Stage: "v2.4", TargetTier: "E", WorkPackage: "EFFECT-01",
 			Status: StatusPartial,
-			Notes:  "SetShadow/SetGlow/SetSoftEdge/SetReflection 及 Clear*：a:effectLst 下 outerShdw/glow/softEdge/reflection，保留其它效果。key 保留 effect.shadow 兼容。",
-			Limits: []string{"innerShdw/fillOverlay/a14 blur 未写。", "不支持 effectDag；图表/表格等无 p:spPr 返回 ErrUnsupportedEdit。", "PowerPoint 同 effectLst 的 shadow+glow 可能只保留 shadow。"},
+			Notes:  "SetShadow/SetGlow/SetSoftEdge/SetReflection/SetInnerShadow/SetFillOverlay 及 Clear*：a:effectLst 下六类效果，保留其它效果。key 保留 effect.shadow 兼容。",
+			Limits: []string{"a14 blur 未写。", "不支持 effectDag；图表/表格等无 p:spPr 返回 ErrUnsupportedEdit。", "PowerPoint 同 effectLst 的 shadow+glow 可能只保留 shadow。", "fillOverlay 颜色必须包 a:solidFill。"},
 		},
 		{
 			Key: "line.write", Name: "线条写入",

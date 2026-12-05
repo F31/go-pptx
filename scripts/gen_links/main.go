@@ -129,6 +129,12 @@ func run(out string) error {
 	if err != nil {
 		return err
 	}
+	if err := avA.SetInnerShadow(pptx.InnerShadowSpec{BlurRadius: 20000, Distance: 10000, Direction: 2700000, Color: pptx.ColorSpec{RGB: "000000"}, Alpha: pptx.NewOptional(0.6)}); err != nil {
+		return err
+	}
+	if err := avB.SetFillOverlay(pptx.FillOverlaySpec{Color: pptx.ColorSpec{Scheme: "accent2"}, Alpha: pptx.NewOptional(0.3), Blend: "mult"}); err != nil {
+		return err
+	}
 	if _, err := s1.AddConnector(pptx.ConnectorSpec{
 		AutoRoute: true, UseSites: true,
 		StartShapeID: avA.ID(), StartSite: 0, EndShapeID: avB.ID(), EndSite: 1,

@@ -102,7 +102,7 @@ capability schemaVersion 仍为 `go-pptx.capability/1.0`。
 `FILL-01`（solid/linear/path gradient + alpha）、`LINE-02`（dash/cap/join/arrow）、
 `BG-01`（slide/layout/master 背景）、`IMAGE-02`（矩形裁剪/格式矩阵/SVG fallback）、
 `THEME-02`（字体与 12 色写入）、`LAYOUT-02`（现有 master 上的版式创建/未使用清理）
-与 Batch Picture/Chart 已在 v2.3 开发分支完成。仍延后：pattern fill、innerShdw/fillOverlay/blur、
+与 Batch Picture/Chart 已在 v2.3 开发分支完成。仍延后：pattern fill、a14 blur、
 几何裁剪（依赖 `GEOM-03`）、新 master 创建、表格样式矩阵。
 
 ## Update 2026-12-04: v2.4 超链接与自定义几何
@@ -116,4 +116,4 @@ capability schemaVersion 仍为 `go-pptx.capability/1.0`。
 freeform 与 Catmull-Rom 平滑（含 Tension/RDP 简化）、最小二乘贝塞尔拟合、guide 公式求值、柱+线/面积组合、line/area
 次坐标轴、柱状堆叠分组、OLE 嵌入/链接、图例位置/逐系列隐藏/字号/overlay/字体族、
 坐标轴标题及字号/字体族/旋转、图例手工布局、次值轴标题、图例边框/填充也已落地；仍延后：压感解析、其他组合/多线多轴、连接符自动避障、
-alpha mask 几何、图例边框/布局、OLE 激活控制与 SmartArt；阴影/发光/柔边/倒影写入已落地（innerShdw/fillOverlay/blur 仍延后）。连接符站点锚定（rect/roundRect/ellipse）已落地；自动避障因 PowerPoint 拒收 custGeom 连接符暂缓。
+alpha mask 几何、图例边框/布局、OLE 激活控制与 SmartArt；阴影/发光/柔边/倒影/内阴影/填充覆盖写入已落地（a14 blur 仍延后）。连接符站点锚定（rect/roundRect/ellipse）已落地；自动避障因 PowerPoint 拒收 custGeom 连接符暂缓。

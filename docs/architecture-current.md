@@ -553,3 +553,10 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `SetGlow` / `SetSoftEdge` / `SetReflection` 写 `a:effectLst`。
 - 决策见 `docs/adr/ADR-086-glow-softedge-reflection-write.md`。
+
+
+## Update 2026-12-05: v2.4.2 Inner Shadow + Fill Overlay
+
+- `SetInnerShadow` / `SetFillOverlay` 写 `a:effectLst`。
+- fillOverlay 颜色包 `a:solidFill`（PowerPoint 拒收直接颜色）。
+- 决策见 `docs/adr/ADR-087-inner-shadow-fill-overlay.md`。

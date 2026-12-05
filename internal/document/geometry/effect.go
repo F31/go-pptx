@@ -252,6 +252,9 @@ func parseEffectList(doc *xmlstore.XMLDocument, cont *xmlstore.NodeRecord,
 		case "fillOverlay":
 			eff.Kind = EffectFillOverlay
 			clr := firstDrawingChild(doc, c)
+			if clr != nil && clr.Local() == "solidFill" {
+				clr = firstDrawingChild(doc, clr)
+			}
 			eff.Color = style.ResolveColor(doc, clr, env, docs, part, diags)
 			parseBlendModeAttrs(c, &eff)
 		default:
