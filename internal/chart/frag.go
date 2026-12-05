@@ -508,6 +508,18 @@ func validateChartTitleRuns(runs []ChartTitleRun, op string) error {
 }
 
 // ValidateAxisOptions 校验轴扩展。
+func validateNumberFormat(f string, op string) error {
+	if len(f) > 255 {
+		return &ValidationError{Op: op, Message: "number format too long", Sentinel: ErrInvalidArgument}
+	}
+	for _, r := range f {
+		if r < 0x20 || r == 0x7f {
+			return &ValidationError{Op: op, Message: "number format contains control character", Sentinel: ErrInvalidArgument}
+		}
+	}
+	return nil
+}
+
 func validateGridlines(g *ChartGridlines, op string) error {
 	if g == nil {
 		return nil
@@ -524,6 +536,11 @@ func validateGridlines(g *ChartGridlines, op string) error {
 func ValidateAxisOptions(a ChartAxisOptions, op string) error {
 	for _, g := range []*ChartGridlines{a.ValueMajorGridlines, a.ValueMinorGridlines, a.CategoryMajorGridlines, a.CategoryMinorGridlines} {
 		if err := validateGridlines(g, op); err != nil {
+			return err
+		}
+	}
+	for _, f := range []string{a.ValueNumberFormat, a.CategoryNumberFormat, a.SecondaryValueNumberFormat} {
+		if err := validateNumberFormat(f, op); err != nil {
 			return err
 		}
 	}
@@ -716,6 +733,17 @@ func BuildTrendlineFragment(t ChartTrendline) (string, error) {
 	return frag.String(), nil
 }
 
+func chartNumFmtXML(format string) (string, error) {
+	if format == "" {
+		return "", nil
+	}
+	code, err := xmlstore.EscapeAttrValue(format, '"')
+	if err != nil {
+		return "", &ValidationError{Op: "axis number format", Message: err.Error(), Sentinel: ErrInvalidArgument}
+	}
+	return `<c:numFmt formatCode="` + code + `" sourceLinked="0"/>`, nil
+}
+
 func chartGridlinesXML(tag string, g *ChartGridlines) (string, error) {
 	if g == nil {
 		return "", nil
@@ -765,9 +793,13 @@ func BuildCatOrDateAxFragment(a ChartAxisOptions, catAxID, valAxID int) (string,
 	if err != nil {
 		return "", err
 	}
+	numFmt, err := chartNumFmtXML(a.CategoryNumberFormat)
+	if err != nil {
+		return "", err
+	}
 	return `<` + tag + `><c:axId val="` + strconv.Itoa(catAxID) + `"/>` +
 		`<c:scaling><c:orientation val="minMax"/></c:scaling>` +
-		`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + major + minor + title +
+		`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + major + minor + title + numFmt +
 		`<c:crossAx val="` + strconv.Itoa(valAxID) + `"/></` + tag + `>`, nil
 }
 
@@ -798,7 +830,11 @@ func BuildValAxFragment(a ChartAxisOptions, axID, crossAxID int) (string, error)
 	if err != nil {
 		return "", err
 	}
-	frag.WriteString(`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + major + minor + title)
+	numFmt, err := chartNumFmtXML(a.ValueNumberFormat)
+	if err != nil {
+		return "", err
+	}
+	frag.WriteString(`<c:delete val="0"/><c:axPos val="` + axPos + `"/>` + major + minor + title + numFmt)
 	if a.Min.Set {
 		frag.WriteString(`<c:min val="` + ChartNumber(a.Min.Value) + `"/>`)
 	}

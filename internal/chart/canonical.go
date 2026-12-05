@@ -253,11 +253,20 @@ func CanonicalAxExtensions(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord, a
 		if cn.Namespace != nsChartML {
 			return false
 		}
-		if !strIn(cn.Local(), "axId", "scaling", "delete", "axPos", "crossAx", "min", "max", "title", "majorGridlines", "minorGridlines") {
+		if !strIn(cn.Local(), "axId", "scaling", "delete", "axPos", "crossAx", "min", "max", "title", "majorGridlines", "minorGridlines", "numFmt") {
 			return false
 		}
 		if (cn.Local() == "majorGridlines" || cn.Local() == "minorGridlines") && !canonicalGridlines(doc, cn) {
 			return false
+		}
+		if cn.Local() == "numFmt" {
+			if len(cn.Children) != 0 {
+				return false
+			}
+			v, _ := cn.Attr("", "formatCode")
+			if v == "" {
+				return false
+			}
 		}
 		if cn.Local() == "title" && !CanonicalTitleSubtree(doc, cn) {
 			return false

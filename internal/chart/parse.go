@@ -601,6 +601,15 @@ func parseChartGridlines(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord, loc
 	return g
 }
 
+func parseNumFmt(doc *xmlstore.XMLDocument, ax *xmlstore.NodeRecord) string {
+	n := childOfKind(doc, ax, nsChartML, "numFmt", 0)
+	if n == nil {
+		return ""
+	}
+	v, _ := n.Attr("", "formatCode")
+	return v
+}
+
 func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *ChartAxisOptions {
 	out := &ChartAxisOptions{}
 	catAx := childOfKind(doc, plotArea, nsChartML, "catAx", 0)
@@ -616,6 +625,7 @@ func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *C
 		}
 		out.CategoryMajorGridlines = parseChartGridlines(doc, catAx, "majorGridlines")
 		out.CategoryMinorGridlines = parseChartGridlines(doc, catAx, "minorGridlines")
+		out.CategoryNumberFormat = parseNumFmt(doc, catAx)
 		out.CategoryTitle, out.CategoryTitleFontSize, out.CategoryTitleFontFamily, out.CategoryTitleRotation = parseAxisTitle(doc, catAx)
 		out.CategoryTitleRuns = axisTitleRuns(doc, catAx)
 		if out.CategoryTitle != "" {
@@ -664,6 +674,7 @@ func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *C
 		}
 		out.ValueMajorGridlines = parseChartGridlines(doc, valAx, "majorGridlines")
 		out.ValueMinorGridlines = parseChartGridlines(doc, valAx, "minorGridlines")
+		out.ValueNumberFormat = parseNumFmt(doc, valAx)
 		out.ValueTitle, out.ValueTitleFontSize, out.ValueTitleFontFamily, out.ValueTitleRotation = parseAxisTitle(doc, valAx)
 		out.ValueTitleRuns = axisTitleRuns(doc, valAx)
 		if out.TitleFontSize == 0 && out.TitleFontFamily == "" {
@@ -675,11 +686,14 @@ func ParseChartAxes(doc *xmlstore.XMLDocument, plotArea *xmlstore.NodeRecord) *C
 		out.CategoryTitle, out.CategoryTitleFontSize, out.CategoryTitleFontFamily, out.CategoryTitleRotation = parseAxisTitle(doc, vals[0])
 		out.CategoryTitleRuns = axisTitleRuns(doc, vals[0])
 		out.TitleFontSize, out.TitleFontFamily = out.CategoryTitleFontSize, out.CategoryTitleFontFamily
+		out.CategoryNumberFormat = parseNumFmt(doc, vals[0])
 		out.ValueTitle, out.ValueTitleFontSize, out.ValueTitleFontFamily, out.ValueTitleRotation = parseAxisTitle(doc, vals[1])
 		out.ValueTitleRuns = axisTitleRuns(doc, vals[1])
+		out.ValueNumberFormat = parseNumFmt(doc, vals[1])
 	} else if len(vals) > 1 {
 		out.SecondaryValueTitle, out.SecondaryValueTitleFontSize, out.SecondaryValueTitleFontFamily, out.SecondaryValueTitleRotation = parseAxisTitle(doc, vals[1])
 		out.SecondaryValueTitleRuns = axisTitleRuns(doc, vals[1])
+		out.SecondaryValueNumberFormat = parseNumFmt(doc, vals[1])
 	}
 	return out
 }

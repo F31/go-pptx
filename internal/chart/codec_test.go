@@ -2028,3 +2028,82 @@ func TestGridlinesBranches(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildParseAxisNumberFormats(t *testing.T) {
+	cd := baseChartData(ChartBar)
+	cd.Axes = &ChartAxisOptions{ValueNumberFormat: "#,##0.0", CategoryNumberFormat: "0.0%"}
+	xml, err := BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if strings.Count(xml, `<c:numFmt formatCode=`) != 2 {
+		t.Fatalf("numFmt count = %d: %s", strings.Count(xml, `<c:numFmt formatCode=`), xml)
+	}
+	doc, err := xmlstore.Index([]byte(xml))
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if !IsCanonical(doc, doc.Root()) {
+		t.Fatal("numFmt not canonical")
+	}
+	got, err := ParseChartSpace(doc, doc.Root())
+	if err != nil || got.Axes == nil || got.Axes.ValueNumberFormat != "#,##0.0" || got.Axes.CategoryNumberFormat != "0.0%" {
+		t.Fatalf("axes = %+v, %v", got.Axes, err)
+	}
+
+	cd = baseChartData(ChartLine)
+	cd.SecondaryLineSeries = []ChartSeries{{Name: "right", Values: []float64{1, 2, 3}}}
+	cd.Axes = &ChartAxisOptions{ValueNumberFormat: "0", SecondaryValueNumberFormat: "0.0%"}
+	xml, err = BuildChartSpaceXML(cd, testSheetName, testCatAxID, testValAxID)
+	if err != nil {
+		t.Fatalf("Build secondary: %v", err)
+	}
+	doc, _ = xmlstore.Index([]byte(xml))
+	got, err = ParseChartSpace(doc, doc.Root())
+	if err != nil || got.Axes == nil || got.Axes.SecondaryValueNumberFormat != "0.0%" {
+		t.Fatalf("secondary fmt = %+v, %v", got.Axes, err)
+	}
+}
+
+func TestValidateAxisNumberFormat(t *testing.T) {
+	for _, f := range []string{"bad\x00fmt", strings.Repeat("0", 256)} {
+		cd := baseChartData(ChartBar)
+		cd.Axes = &ChartAxisOptions{ValueNumberFormat: f}
+		if err := ValidateChartData(cd, "test"); err == nil {
+			t.Fatalf("expected format rejection %q", f)
+		}
+	}
+}
+
+func TestChartNumFmtBranches(t *testing.T) {
+	if frag, err := chartNumFmtXML(""); err != nil || frag != "" {
+		t.Fatalf("empty numFmt = %q, %v", frag, err)
+	}
+	if _, err := chartNumFmtXML("bad\x00"); err == nil {
+		t.Fatal("expected control-char numFmt error")
+	}
+	cases := []struct {
+		frag string
+		want bool
+	}{
+		{`<c:valAx><c:numFmt formatCode="0.0%"/></c:valAx>`, true},
+		{`<c:valAx><c:numFmt/></c:valAx>`, false},
+		{`<c:valAx><c:numFmt formatCode="0"><c:nope/></c:numFmt></c:valAx>`, false},
+	}
+	for _, tc := range cases {
+		xml := strings.Replace(tc.frag, "<c:valAx>", `<c:valAx xmlns:c="`+nsChartML+`" xmlns:a="`+nsDrawingML+`">`, 1)
+		doc, err := xmlstore.Index([]byte(xml))
+		if err != nil {
+			t.Fatalf("index: %v", err)
+		}
+		if got := CanonicalAxExtensions(doc, doc.Root(), true); got != tc.want {
+			t.Errorf("CanonicalAxExtensions(%s) = %v, want %v", tc.frag, got, tc.want)
+		}
+	}
+	if _, err := BuildValAxFragment(ChartAxisOptions{ValueNumberFormat: "bad\x00"}, 1, 2); err == nil {
+		t.Fatal("expected valAx numFmt build error")
+	}
+	if _, err := BuildCatOrDateAxFragment(ChartAxisOptions{CategoryNumberFormat: "bad\x00"}, 1, 2); err == nil {
+		t.Fatal("expected catAx numFmt build error")
+	}
+}

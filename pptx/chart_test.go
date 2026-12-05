@@ -1444,3 +1444,23 @@ func TestChartAddChart_Gridlines(t *testing.T) {
 		t.Fatalf("Data = %+v, %v", data, err)
 	}
 }
+
+func TestChartAddChart_AxisNumberFormat(t *testing.T) {
+	p := audioDeck(t)
+	defer p.Close()
+	s := SlidesOf(t, p)[0]
+	spec := chartSpecFixture()
+	spec.Axes = &ChartAxisOptions{ValueNumberFormat: "#,##0", CategoryNumberFormat: "@"}
+	cs, err := s.AddChart(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("AddChart numFmt: %v", err)
+	}
+	raw := string(mustPartBytes(t, p, "/ppt/charts/chart1.xml"))
+	if strings.Count(raw, `<c:numFmt formatCode=`) != 2 {
+		t.Fatalf("numFmt count = %d: %s", strings.Count(raw, `<c:numFmt formatCode=`), raw)
+	}
+	data, err := cs.Data()
+	if err != nil || data.Axes == nil || data.Axes.ValueNumberFormat != "#,##0" || data.Axes.CategoryNumberFormat != "@" {
+		t.Fatalf("Data = %+v, %v", data, err)
+	}
+}

@@ -340,6 +340,9 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 			secOpts.ValueTitleRotation = axOpts.SecondaryValueTitleRotation
 			secOpts.ValueTitleFontSize = axOpts.SecondaryValueTitleFontSize
 			secOpts.ValueTitleFontFamily = axOpts.SecondaryValueTitleFontFamily
+			if axOpts.SecondaryValueNumberFormat != "" {
+				secOpts.ValueNumberFormat = axOpts.SecondaryValueNumberFormat
+			}
 			secFrag, err := BuildValAxFragment(secOpts, valAxID+2, catAxID+2)
 			if err != nil {
 				return "", err
@@ -355,6 +358,7 @@ func BuildChartSpaceXML(cd ChartData, sheetName string, catAxID, valAxID int) (s
 		xOpts.ValueTitle = axOpts.CategoryTitle
 		xOpts.ValueTitleFontSize = axOpts.CategoryTitleFontSize
 		xOpts.ValueTitleFontFamily = axOpts.CategoryTitleFontFamily
+		xOpts.ValueNumberFormat = axOpts.CategoryNumberFormat
 		xFrag, err := BuildValAxFragment(xOpts, catAxID, valAxID)
 		if err != nil {
 			return "", err

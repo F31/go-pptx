@@ -113,7 +113,7 @@ capability schemaVersion 仍为 `go-pptx.capability/1.0`。
 分组 `GRP-01`（AddGroup/Ungroup）、连接符端点绑定、图片几何裁剪
 （PictureShape.SetCropGeometry）与 custGeom arcTo/guides 也已落地；
 圆环图、面积图、雷达图、3D 柱、散点图、气泡图、图片透明度、页面坐标
-freeform 与 Catmull-Rom 平滑（含 Tension/RDP 简化）、最小二乘贝塞尔拟合、guide 公式求值、柱+线/面积组合、area+line、系列级数据标签、系列纯色样式/标记、轴网格线、line/area
+freeform 与 Catmull-Rom 平滑（含 Tension/RDP 简化）、最小二乘贝塞尔拟合、guide 公式求值、柱+线/面积组合、area+line、系列级数据标签、系列纯色样式/标记、轴网格线/数字格式、line/area
 次坐标轴、柱状堆叠分组、OLE 嵌入/链接、图例位置/逐系列隐藏/字号/overlay/字体族、
 坐标轴标题及字号/字体族/旋转、图例手工布局、次值轴标题、图例边框/填充也已落地；仍延后：压感解析、其它组合/多线多轴、连接符自动避障、
 alpha mask 几何、图例边框/布局、OLE 激活控制与 SmartArt；阴影/发光/柔边/倒影/内阴影/填充覆盖/模糊写入已落地。连接符站点锚定（rect/roundRect/ellipse）已落地；自动避障因 PowerPoint 拒收 custGeom 连接符暂缓。

@@ -392,6 +392,12 @@ type ChartAxisOptions struct {
 	CategoryTitleRotation int
 	// ValueTitleRotation 是值轴标题旋转角度（-90..90）。
 	ValueTitleRotation int
+	// ValueNumberFormat 是值轴格式码（如 "0.0%"）；空=客户端默认。
+	ValueNumberFormat string
+	// CategoryNumberFormat 是类别轴/散点 X 轴格式码；空=默认。
+	CategoryNumberFormat string
+	// SecondaryValueNumberFormat 是次值轴格式码；空=沿用 ValueNumberFormat。
+	SecondaryValueNumberFormat string
 	// SecondaryValueTitle 是次值轴标题（仅次坐标轴）。
 	SecondaryValueTitle string
 	// SecondaryValueTitleRotation 是次值轴标题旋转角度（-90..90）。

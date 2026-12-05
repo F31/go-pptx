@@ -16,6 +16,7 @@ and this project adheres to a [Semantic API Stability](docs/adr/ADR-015-api-stab
 - **图表系列样式**：`ChartSeries.Style` 纯色填充/线条。
 - **图表系列标记**：`ChartSeries.Marker` 支持 symbol/size/纯色。
 - **图表轴网格线**：`ChartAxisOptions` 支持主/次网格线颜色、线宽与隐藏。
+- **图表轴数字格式**：值轴/类别轴/次值轴 `numFmt`。
 
 ## [2.4.2] - 2026-12-05
 

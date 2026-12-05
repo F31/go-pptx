@@ -596,3 +596,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 
 - `ChartAxisOptions` 支持值轴/类别轴主次网格线。
 - 决策见 `docs/adr/ADR-093-chart-axis-gridlines.md`。
+
+
+## Update 2026-12-05: v2.4.3 Chart Axis Number Format
+
+- `ChartAxisOptions` 支持值轴/类别轴/次值轴 `numFmt`。
+- 决策见 `docs/adr/ADR-094-chart-axis-number-format.md`。
