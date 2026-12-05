@@ -541,3 +541,9 @@ v2.4 第一批在 v2.3 视觉写入上追加形状级超链接与自定义几何
 - `ConnectorSpec.UseSites`：AutoRoute 按 rect/roundRect/ellipse 站点锚定。
 - 自动避障暂缓：PowerPoint 16 拒收 `p:cxnSp` 内 `a:custGeom`。
 - 决策见 `docs/adr/ADR-084-connector-site-anchors.md`。
+
+
+## Update 2026-12-05: v2.4.2 Outer Shadow Write
+
+- `ShadowSpec` + `SetShadow` / `ClearShadow`：写 `a:effectLst/a:outerShdw`。
+- 决策见 `docs/adr/ADR-085-outer-shadow-write.md`。

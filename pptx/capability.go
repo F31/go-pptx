@@ -369,7 +369,14 @@ func populateCapabilityFeatures(m *CapabilityManifest) {
 			Stage: "v2.3", TargetTier: "E", WorkPackage: "FILL-01",
 			Status: StatusPartial,
 			Notes:  "FillSpec：none/solid/linear/path gradient + alpha；pattern/effect 显式拒绝。",
-			Limits: []string{"不支持 pattern fill、图片填充、效果写入。", "色标 2–N、位置递增；颜色支持 sRGB/scheme。"},
+			Limits: []string{"不支持 pattern fill、图片填充；外阴影见 effect.shadow。", "色标 2–N、位置递增；颜色支持 sRGB/scheme。"},
+		},
+		{
+			Key: "effect.shadow", Name: "形状外阴影写入",
+			Stage: "v2.4", TargetTier: "E", WorkPackage: "EFFECT-01",
+			Status: StatusPartial,
+			Notes:  "SetShadow/ClearShadow：a:effectLst/a:outerShdw，保留其它效果；支持模糊/距离/方向/对齐/颜色/alpha。",
+			Limits: []string{"仅外阴影；glow/softEdge/reflection 未写。", "不支持 effectDag；图表/表格等无 p:spPr 返回 ErrUnsupportedEdit。"},
 		},
 		{
 			Key: "line.write", Name: "线条写入",

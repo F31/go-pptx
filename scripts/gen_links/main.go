@@ -57,6 +57,9 @@ func run(out string) error {
 	if err := shape.SetLink(pptx.LinkSpec{URL: "https://example.com", Tooltip: "external link"}); err != nil {
 		return err
 	}
+	if err := shape.SetShadow(pptx.ShadowSpec{BlurRadius: 40000, Distance: 20000, Direction: 2700000, Color: pptx.ColorSpec{RGB: "000000"}, Alpha: pptx.NewOptional(0.45), Align: "ctr"}); err != nil {
+		return err
+	}
 	box, err := s1.AddTextBox(pptx.TextBoxSpec{X: 838860, Y: 2000000, Width: 3200000, Height: 800000, Text: "Jump to slide 2"})
 	if err != nil {
 		return err

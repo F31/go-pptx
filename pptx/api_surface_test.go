@@ -31,7 +31,7 @@ import (
 
 // v1.0 冻结的计数不变量（grep 无法可靠复现，一律以 AST 口径为准）。
 const (
-	wantExportedTypes = 210 // 根包导出 type 总数（含 5 个 type alias）
+	wantExportedTypes = 211 // 根包导出 type 总数（含 5 个 type alias）
 	// ↑ 163 → 166（v2.0.x，2026-09-17）：导出签名此前直接引用 internal/opc 的
 	//   Budget / Durability / PartName，Go 的 internal 规则让外部模块无法引用它们
 	//   ——WithBudget/WithNewBudget/WithSaveDurability/PartBytes 以及
@@ -42,7 +42,7 @@ const (
 	// ↑ 166 → 168（DETER-01a，2026-10-20）：新增 DeterministicSpec（确定性保存配置）。
 	// ↑ 168 → 172（UNIT-01，2026-10-20）：新增 PtRect / TextBoxSpecPt / AutoShapeSpecPt / PictureSpecPt。
 	// ↑ 172 → 179（TABLE-02/02a，2026-10-20）：新增 7 个表格写侧/归属类型。
-	wantStableSections = 62 // 带 "// Stable:" 段的顶层声明数（40 + 别名分组 1 + Durability 1 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
+	wantStableSections = 63 // 带 "// Stable:" 段的顶层声明数（40 + 别名分组 1 + Durability 1 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
 	// ↑ 40 → 41 → 42 → 43：① 三个别名放在同一段 "// Stable:" 分组声明中（pptx/aliases.go）；
 	//   ② DurabilityDefault / DurabilityFull 随之成为对外契约（此前它们在 internal 里，
 	//      调用方拿不到 Durability 的任何取值，别名等于只能写零值）。
@@ -51,7 +51,7 @@ const (
 	//   ⑤ TABLE-02/02a 新增 7 个写侧/归属类型，按 ADR-033 纳入 Stable（+7）。
 	//   注意：本表只统计 GenDecl（type/var/const）——顶层导出**函数**（如 DefaultBudget）
 	//   不在任何维度内，见 loadAPISurface 的注释说明。
-	wantStableSymbols        = 85  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + Durability 2 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
+	wantStableSymbols        = 86  // 上述段落覆盖的符号数（60 + Budget/Durability/PartName + Durability 2 + DETER 1 + UNIT 4 + TABLE 7 + v2.2 Batch/SlideSize 2）
 	wantExperimentalSections = 0   // 带 "// Experimental:" 段的顶层声明数（D-5 全部升 Stable，ADR-023）
 	wantStableMethods        = 182 // Stable type 上的导出方法数（131 + PartName 3 + Slide.AddTable + DETER/UNIT 4 + GridBorders 2 + v2.2 Batch 5 + Presentation.AddSlideWithPlaceholders/SlideSize 2 + Slide.NewBatch 1）
 	// ↑ 131 → 134：PartName 别名升 Stable 后，其在 internal/opc 上声明的三个导出
@@ -93,7 +93,7 @@ var goldenExportedTypes = []string{
 	"PlaybackSpec", "PlaybackTrigger", "Point", "Presentation", "PtRect", "Quad",
 	"Rect", "ReplaceHit", "ReplaceMode", "ReplaceOption", "ReplaceResult", "ResolveContext",
 	"ResolvedColor", "ResolvedFont", "ResolvedValue", "RunProps", "RunSpec", "RunSymbol",
-	"SVGPictureSpec", "SaveOption", "SaveReport", "Scene3DInfo", "Severity", "Shape",
+	"SVGPictureSpec", "SaveOption", "SaveReport", "Scene3DInfo", "Severity", "ShadowSpec", "Shape",
 	"Shape3DInfo", "ShapeID", "ShapeKind", "Slide", "SlideID", "SlideSize",
 	"Spacing", "SplitAxis", "SplitDir", "StyleMatrixRef", "StyleMatrixRefsProvider", "StylePart",
 	"StyleSource", "StyleStep", "StyleToggle", "TabStop", "TableShape", "TableSpec",
@@ -119,7 +119,7 @@ var goldenStableSymbols = []string{
 	"GridBorders", "GridEdge", "GroupShape", "LineProvider", "LineSpec",
 	"MasterRef", "MultiCellTextPolicy", "OpaqueShape", "OperationError", "Paragraph",
 	"PartName", "PictureShape", "PictureSpecPt", "Point", "Presentation",
-	"PtRect", "Quad", "Rect", "ReplaceMode", "Severity",
+	"PtRect", "Quad", "Rect", "ReplaceMode", "Severity", "ShadowSpec",
 	"Shape", "ShapeID", "ShapeKind", "Slide", "SlideID",
 	"SlideSize", "StyleMatrixRefsProvider", "TableShape", "TextBoxSpecPt", "TextFrame",
 	"TextRun", "TextShape", "ThemeRef", "ValidationReport", "VideoShape",

@@ -30,6 +30,7 @@ Sample: `scripts/gen_links` → `01-links-custom.pptx`
 - least-squares freeform on slide 1
 - table with built-in style ID + both diagonal borders
 - site-anchored connector (rect top -> rect left)
+- outer shadow on linked roundRect
 - guide formula eval (unit/golden check)
 - line+line secondary series Left/Right
 - bar+bar secondary series Left/Right

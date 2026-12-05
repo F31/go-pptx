@@ -8,7 +8,7 @@
 
 | Item | Count |
 |---|---|
-| Exported types | 210 |
+| Exported types | 211 |
 | Top-level functions | 41 |
 | Exported methods | 195 |
 | Constants | 164 |
@@ -1072,6 +1072,12 @@ Kind: `type`
 Kind: `type`
 
 > Diagnostic severity level (Info / Warning / Error).
+
+### `ShadowSpec`
+
+Kind: struct
+
+**Stability:** Stable
 
 ### `Shape`
 
